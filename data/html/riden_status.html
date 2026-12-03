@@ -1299,13 +1299,29 @@
           x1: '100',
           y1: '100'
         });
+        const knob2 = createSvgElement('circle', {
+          cx: '100',
+          cy: '100',
+          r: '51',
+          fill: 'none',
+          stroke: '#F7F7F7',
+          'stroke-width': '24'
+        });
+        const knob3 = createSvgElement('circle', {
+          cx: '100',
+          cy: '100',
+          r: '37',
+          fill: 'none',
+          stroke: '#F2F2F2',
+          'stroke-width': '6'
+        });
         const center = createSvgElement('circle', {
           cx: '100',
           cy: '100',
-          r: '5',
-          fill: options.color
+          r: '35',
+          fill: '#F7F7F7'
         });
-        svg.append(track, progress, marks, labels, pointer, center);
+        svg.append(track, progress, marks, labels, knob2, pointer, knob3, center);
         container.appendChild(svg);
 
         const inputRow = document.createElement('div');
@@ -1320,7 +1336,6 @@
         const unit = document.createElement('span');
         unit.className = 'setpoint-unit';
         unit.textContent = options.unit;
-<!--        inputRow.append(input, unit); -->
         inputRow.append(input);
         container.appendChild(inputRow);
 
@@ -1383,7 +1398,7 @@
         function drawValue(value) {
           currentValue = Math.max(0, Math.min(value, currentMax));
           const angle = 120 + 300 * currentValue / currentMax;
-          const pointerEnd = pointAt(angle, 56);
+          const pointerEnd = pointAt(angle, 62);
           pointer.setAttribute('x2', pointerEnd.x);
           pointer.setAttribute('y2', pointerEnd.y);
           progress.setAttribute('d', currentValue > 0 ? arcPath(120, angle, 76) : '');
