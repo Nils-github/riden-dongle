@@ -111,6 +111,39 @@
       margin: 4px 0;
     }
 
+    .battery-voltage-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .battery-voltage-row p {
+      margin: 4px 0;
+    }
+
+    .battery-mode-indicator {
+      display: inline-flex;
+      width: 42px;
+      height: 37px;
+      box-sizing: border-box;
+      align-items: center;
+      justify-content: center;
+      border-radius: 4px;
+      background-color: #333;
+      transition: background-color 0.2s ease;
+    }
+
+    .battery-mode-indicator.is-active {
+      background-color: #00b300;
+    }
+
+    .battery-mode-indicator svg {
+      display: block;
+      width: 20px;
+      height: 35px;
+    }
+
     .control-temperature-values {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -236,6 +269,40 @@
       border-color: #777;
       background: #333;
       color: #fff;
+    }
+
+    .setpoint-output-control {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      align-self: stretch;
+    }
+
+    .protection-indicator {
+      margin-top: auto;
+      width: 64px;
+      border-color: #ff4500;
+      background: #ff4500;
+      color: #000;
+      cursor: default;
+      animation: protection-alert-flash 0.6s steps(2, start) infinite;
+    }
+
+    .protection-indicator[hidden] {
+      display: none;
+    }
+
+    @keyframes protection-alert-flash {
+      to {
+        background: #7c0000;
+        border-color: #7c0000;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .protection-indicator {
+        animation: none;
+      }
     }
 
     #voltageModeButton[aria-pressed="true"] {
@@ -571,7 +638,16 @@
         <p>Wh: <span id="watt_hours">-</span></p>
       </div>
       <div class="setpoint-divider"></div>
-      <p>Battery Voltage: <span id="battery_voltage">-</span> V</p>
+      <div class="battery-voltage-row">
+        <p>Battery Voltage: <span id="battery_voltage">-</span> V</p>
+        <span id="batteryModeIndicator" class="battery-mode-indicator" role="img" aria-label="Battery mode inactive">
+          <svg viewBox="0 0 41 52" aria-hidden="true" focusable="false">
+            <path d="M16 0h9v3h-9z" fill="#555" stroke="#777" />
+            <rect x="7.5" y="4" width="26" height="46" rx="2.5" fill="#3d3d3d" stroke="#666" stroke-width="3" />
+            <path d="M11 12h18v4H11zm0 9h18v4H11zm0 9h18v4H11zm0 9h18v4H11z" fill="#666" />
+          </svg>
+        </span>
+      </div>
       <div class="resize-handle"></div>
     </div>
 
@@ -619,6 +695,7 @@
         <div class="setpoint-output-control">
           <h4 class="setpoint-knob-title output">Output</h4>
           <button id="outputToggleButton" type="button" disabled aria-pressed="false">ON/OFF</button>
+          <div id="protectionIndicator" class="setpoint-action protection-indicator" role="status" aria-live="assertive" hidden></div>
         </div>
         <div class="setpoint-knob-column">
           <h4 class="setpoint-knob-title current">Current</h4>
@@ -849,6 +926,8 @@
 
       const MAX_POINTS = 300;
       const outputToggleButton = document.getElementById('outputToggleButton');
+      const protectionIndicator = document.getElementById('protectionIndicator');
+      const batteryModeIndicator = document.getElementById('batteryModeIndicator');
       const m0OvpInput = document.getElementById('m0OvpInput');
       const m0OcpInput = document.getElementById('m0OcpInput');
 
@@ -1006,6 +1085,13 @@
         const outputOn = Boolean(data.output_on);
         outputToggleButton.classList.toggle('is-on', outputOn);
         outputToggleButton.setAttribute('aria-pressed', String(outputOn));
+        const protection = Number(data.protection);
+        protectionIndicator.textContent = protection === 1 ? 'OVP' : protection === 2 ? 'OCP' : '';
+        protectionIndicator.hidden = protection !== 1 && protection !== 2;
+        const batteryModeValue = data.batt_mode ?? data.is_battery_mode;
+        const batteryMode = batteryModeValue === 1 || batteryModeValue === true;
+        batteryModeIndicator.classList.toggle('is-active', batteryMode);
+        batteryModeIndicator.setAttribute('aria-label', `Battery mode ${batteryMode ? 'active' : 'inactive'}`);
 
         if (chart) {
           const now = new Date().getTime();
