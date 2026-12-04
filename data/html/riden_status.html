@@ -1142,8 +1142,8 @@
 
         document.getElementById('system_temperature_celsius').textContent = data.system_temperature_celsius;
         document.getElementById('system_temperature_fahrenheit').textContent = data.system_temperature_fahrenheit;
-        const probeUnavailable = Number(data.probe_temperature_celsius) === -191 ||
-          Number(data.probe_temperature_fahrenheit) === -312;
+        const probeUnavailable = Number(data.probe_temperature_celsius) < -80 ||
+          Number(data.probe_temperature_fahrenheit) < -120;
         document.getElementById('probe_temperature_celsius').textContent = probeUnavailable ? '-' : data.probe_temperature_celsius;
         document.getElementById('probe_temperature_fahrenheit').textContent = probeUnavailable ? '-' : data.probe_temperature_fahrenheit;
         document.getElementById('probe_temperature_celsius_unit').hidden = probeUnavailable;
