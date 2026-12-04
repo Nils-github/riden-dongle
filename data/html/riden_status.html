@@ -10,9 +10,42 @@
   <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0"></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-streaming@2.0.0"></script>
 
-  <script src="https://cdn.jsdelivr.net/npm/interactjs/dist/interact.min.js"></script>
-
   <style>
+    body {
+      font-family: Arial, sans-serif;
+      background-color: #000;
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      margin: 0;
+      text-shadow: 0 0 5px rgba(255, 69, 0, 0.8), 0 0 10px rgba(255, 69, 0, 0.6), 0 0 15px rgba(255, 69, 0, 0.4);
+    }
+
+    h1 {
+      color: #ff4500;
+    }
+
+    input[type="submit"],
+    .button,
+    button {
+      padding: 5px 10px;
+      margin: 5px;
+      font-size: 0.9em;
+      border-radius: 3px;
+      background-color: #ff4500;
+      color: #fff;
+      border: none;
+      cursor: pointer;
+    }
+
+    input[type="submit"]:hover,
+    .button:hover,
+    button:hover {
+      background-color: #e03e00;
+    }
+
     .section {
       margin-bottom: 20px;
       padding: 10px;
@@ -53,7 +86,7 @@
     #controlModeContainer {
       width: 540px;
       min-width: 540px;
-      min-height: 770px;
+      min-height: 620px;
     }
 
     .power-value-centered {
@@ -454,7 +487,7 @@
     }
 
     #presetsSection {
-      min-height: 420px;
+      min-height: 640px;
     }
 
     #presetTable th,
@@ -792,6 +825,7 @@
       });
 
       let chart = null;
+      let latestChartValues = null;
       try {
         const ctx = document.getElementById('sensorChart').getContext('2d');
         Chart.register(ChartStreaming);
@@ -876,7 +910,14 @@
                 refresh: 1000,
                 duration: 60000,
                 onRefresh: function (chart) {
-
+                  if (!latestChartValues) return;
+                  const now = Date.now();
+                  chart.data.datasets.forEach((dataset, index) => {
+                    const value = latestChartValues[index];
+                    if (Number.isFinite(value)) {
+                      dataset.data.push({ x: now, y: value });
+                    }
+                  });
                 }
               },
               title: {
@@ -924,7 +965,6 @@
       }
 
 
-      const MAX_POINTS = 300;
       const outputToggleButton = document.getElementById('outputToggleButton');
       const protectionIndicator = document.getElementById('protectionIndicator');
       const batteryModeIndicator = document.getElementById('batteryModeIndicator');
@@ -1079,6 +1119,13 @@
           return;
         }
 
+        latestChartValues = [
+          data.voltage_set,
+          data.voltage_out,
+          data.current_set,
+          data.current_out
+        ].map(value => value === null ? NaN : Number(value));
+
         updateStatusSetpoints(data);
         syncM0ProtectionInput(m0OvpInput, data.m0_ovp, data.voltage_max);
         syncM0ProtectionInput(m0OcpInput, data.m0_ocp, data.current_max);
@@ -1092,42 +1139,6 @@
         const batteryMode = batteryModeValue === 1 || batteryModeValue === true;
         batteryModeIndicator.classList.toggle('is-active', batteryMode);
         batteryModeIndicator.setAttribute('aria-label', `Battery mode ${batteryMode ? 'active' : 'inactive'}`);
-
-        if (chart) {
-          const now = new Date().getTime();
-          chart.data.datasets[0].data.push({ x: now, y: data.voltage_set });
-          chart.data.datasets[1].data.push({ x: now, y: data.voltage_out });
-          chart.data.datasets[2].data.push({ x: now, y: data.current_set });
-          chart.data.datasets[3].data.push({ x: now, y: data.current_out });
-
-          if (chart.data.datasets[0].data.length > MAX_POINTS) {
-            chart.data.datasets[0].data.shift();
-            chart.data.datasets[1].data.shift();
-            chart.data.datasets[2].data.shift();
-            chart.data.datasets[3].data.shift();
-          }
-
-          chart.data.datasets.forEach((dataset) => {
-            chart.options.scales[dataset.yAxisID].suggestedMax = -1.0;
-          });
-
-          chart.data.datasets.forEach((dataset) => {
-            const values = dataset.data.map(point => point.y);
-            if (values.length === 0) return;
-
-            const min = 0;
-            const max = Math.max(...values);
-            const range = max - min || 1;
-            const margin = range * 0.2;
-
-            const axis = chart.options.scales[dataset.yAxisID];
-            axis.suggestedMin = min;
-            const suggestedMax = max + margin;
-            axis.suggestedMax = Math.max(axis.suggestedMax, suggestedMax);
-          });
-
-          chart.update('none');
-        }
 
         document.getElementById('system_temperature_celsius').textContent = data.system_temperature_celsius;
         document.getElementById('system_temperature_fahrenheit').textContent = data.system_temperature_fahrenheit;
@@ -1179,16 +1190,16 @@
       const GRID_SIZE = 10;
       const defaultLayout = {
         "sensorChartContainer": {
-          "x": -530, "y": 7.133331298828125, "width": 450, "height": 460
+          "x": -740, "y": 10, "width": 450, "height": 460
         },
         "batteryChargeContainer": {
-          "x": -530, "y": 477.1333312988281, "width": 450, "height": 170
+          "x": -740, "y": 480, "width": 450, "height": 170
         },
         "presetsSection": {
-          "x": 150, "y": 127.13333129882812, "width": 340, "height": 420
+          "x": 270, "y": 10, "width": 340, "height": 640
         },
         "controlModeContainer": {
-          "x": 150, "y": 557.1333312988281, "width": 540, "height": 720
+          "x": -280, "y": 10, "width": 540, "height": 640
         }
       }
 
