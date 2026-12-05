@@ -655,6 +655,29 @@
       text-shadow: none;
     }
 
+    #sensorChartContainer {
+      display: flex;
+      flex-direction: column;
+    }
+
+    #sensorChartContainer > .drag-handle,
+    #sensorChartContainer > .chart-toolbar {
+      flex-shrink: 0;
+    }
+
+    #sensorChartContainer .chart-canvas-wrapper {
+      position: relative;
+      flex: 1 1 auto;
+      min-width: 0;
+      min-height: 0;
+    }
+
+    #sensorChartContainer .chart-canvas-wrapper canvas {
+      display: block;
+      max-width: none;
+      max-height: none;
+    }
+
     canvas {
       max-width: 800px;
       max-height: 400px;
@@ -694,7 +717,9 @@
         </div>
         <span class="chart-zoom-hint">Drag to zoom</span>
       </div>
-      <canvas id="sensorChart"></canvas>
+      <div class="chart-canvas-wrapper">
+        <canvas id="sensorChart"></canvas>
+      </div>
       <div class="resize-handle"></div>
     </div>
 
@@ -1447,6 +1472,15 @@
         handle.addEventListener('pointercancel', finishDrag);
       });
 
+      let chartResizeFrame = null;
+      function scheduleSensorChartResize() {
+        if (!chart || chartResizeFrame !== null) return;
+        chartResizeFrame = requestAnimationFrame(() => {
+          chartResizeFrame = null;
+          chart.resize();
+        });
+      }
+
       let activeResize = null;
       document.querySelectorAll('.draggable .resize-handle').forEach(handle => {
         handle.addEventListener('pointerdown', event => {
@@ -1476,6 +1510,9 @@
           const height = Math.max(GRID_SIZE * 8, activeResize.height + event.clientY - activeResize.startY);
           activeResize.target.style.width = `${Math.round(width / GRID_SIZE) * GRID_SIZE}px`;
           activeResize.target.style.height = `${Math.round(height / GRID_SIZE) * GRID_SIZE}px`;
+          if (activeResize.target.id === 'sensorChartContainer') {
+            scheduleSensorChartResize();
+          }
         });
 
         const finishResize = event => {
