@@ -9,6 +9,7 @@
   <script src="/static/chart.min.js"></script>
   <script src="/static/chartjs-adapter-date-fns.min.js"></script>
   <script src="/static/chartjs-plugin-streaming.min.js"></script>
+  <script src="/static/chartjs-plugin-zoom.min.js"></script>
 
   <style>
     body {
@@ -629,6 +630,31 @@
       margin-bottom: 10px;
     }
 
+    .chart-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .chart-zoom-controls {
+      display: flex;
+      gap: 4px;
+    }
+
+    .chart-zoom-controls button {
+      margin: 0;
+      padding: 3px 7px;
+      font-size: 0.8em;
+    }
+
+    .chart-zoom-hint {
+      color: #aaa;
+      font-size: 0.75em;
+      text-shadow: none;
+    }
+
     canvas {
       max-width: 800px;
       max-height: 400px;
@@ -660,6 +686,14 @@
   <div id="root">
     <div id="sensorChartContainer" class="control-panel draggable resizable">
       <h3 class="drag-handle">Realtime status</h3>
+      <div class="chart-toolbar">
+        <div class="chart-zoom-controls" role="group" aria-label="Chart zoom controls">
+          <button id="chartZoomInButton" type="button" aria-label="Zoom in">Zoom In</button>
+          <button id="chartZoomOutButton" type="button" aria-label="Zoom out">Zoom Out</button>
+          <button id="chartZoomResetButton" type="button" aria-label="Reset chart zoom">Auto Fit</button>
+        </div>
+        <span class="chart-zoom-hint">Drag to zoom</span>
+      </div>
       <canvas id="sensorChart"></canvas>
       <div class="resize-handle"></div>
     </div>
@@ -824,11 +858,37 @@
           });
       });
 
+      const INITIAL_X_AXIS_DURATION = 60000;
+      const MIN_X_AXIS_DURATION = 1000;
       let chart = null;
       let latestChartValues = null;
+      let chartStartTime = null;
+      let autoCompressTimeAxis = true;
+
+      function syncRealtimeWindowToZoom(chart) {
+        const xScale = chart.scales.x;
+        if (!xScale || !Number.isFinite(xScale.min) || !Number.isFinite(xScale.max)) return;
+
+        const realtime = chart.options.scales.x.realtime;
+        realtime.duration = Math.max(MIN_X_AXIS_DURATION, xScale.max - xScale.min);
+        realtime.delay = Math.max(0, Date.now() - xScale.max);
+        autoCompressTimeAxis = false;
+      }
+
       try {
         const ctx = document.getElementById('sensorChart').getContext('2d');
-        Chart.register(ChartStreaming);
+        // The realtime scale ignores min/max, so set its window before zoom updates the chart.
+        ChartZoom.zoomRectFunctions.realtime = (scale, from, to) => {
+          const firstTime = scale.getValueForPixel(from);
+          const secondTime = scale.getValueForPixel(to);
+          if (!Number.isFinite(firstTime) || !Number.isFinite(secondTime)) return;
+          const selectedEnd = Math.max(firstTime, secondTime);
+          const realtime = scale.chart.options.scales[scale.id].realtime;
+          realtime.duration = Math.max(MIN_X_AXIS_DURATION, Math.abs(secondTime - firstTime));
+          realtime.delay = Math.max(0, Date.now() - selectedEnd);
+          autoCompressTimeAxis = false;
+        };
+        Chart.register(ChartStreaming, ChartZoom);
         chart = new Chart(ctx, {
         type: 'line',
         data: {
@@ -908,10 +968,16 @@
               realtime: {
                 delay: 0,
                 refresh: 1000,
-                duration: 60000,
+                duration: INITIAL_X_AXIS_DURATION,
+                ttl: INITIAL_X_AXIS_DURATION,
                 onRefresh: function (chart) {
-                  if (!latestChartValues) return;
+                  if (!latestChartValues || !latestChartValues.some(Number.isFinite)) return;
                   const now = Date.now();
+                  if (chartStartTime === null) chartStartTime = now;
+                  const sessionDuration = Math.max(INITIAL_X_AXIS_DURATION, now - chartStartTime);
+                  const realtime = chart.options.scales.x.realtime;
+                  realtime.ttl = sessionDuration;
+                  if (autoCompressTimeAxis) realtime.duration = sessionDuration;
                   chart.data.datasets.forEach((dataset, index) => {
                     const value = latestChartValues[index];
                     if (Number.isFinite(value)) {
@@ -956,6 +1022,26 @@
             },
             tooltip: {
               enabled: true
+            },
+            zoom: {
+              limits: {
+                x: {
+                  minRange: MIN_X_AXIS_DURATION
+                }
+              },
+              zoom: {
+                mode: 'x',
+                drag: {
+                  enabled: true,
+                  backgroundColor: 'rgba(255, 69, 0, 0.2)',
+                  borderColor: '#ff4500',
+                  borderWidth: 1,
+                  threshold: 8
+                },
+                onZoom: function ({ chart }) {
+                  syncRealtimeWindowToZoom(chart);
+                }
+              }
             }
           }
         }
@@ -968,8 +1054,51 @@
       const outputToggleButton = document.getElementById('outputToggleButton');
       const protectionIndicator = document.getElementById('protectionIndicator');
       const batteryModeIndicator = document.getElementById('batteryModeIndicator');
+      const chartZoomInButton = document.getElementById('chartZoomInButton');
+      const chartZoomOutButton = document.getElementById('chartZoomOutButton');
+      const chartZoomResetButton = document.getElementById('chartZoomResetButton');
       const m0OvpInput = document.getElementById('m0OvpInput');
       const m0OcpInput = document.getElementById('m0OcpInput');
+
+      function setChartTimeWindow(duration) {
+        if (!chart) return;
+
+        const now = Date.now();
+        const end = now;
+        const start = end - duration;
+        const realtime = chart.options.scales.x.realtime;
+        realtime.duration = duration;
+        realtime.delay = 0;
+        autoCompressTimeAxis = false;
+        chart.zoomScale('x', { min: start, max: end }, 'none');
+      }
+
+      chartZoomInButton.addEventListener('click', () => {
+        if (!chart) return;
+        const currentDuration = chart.scales.x.max - chart.scales.x.min;
+        setChartTimeWindow(Math.max(MIN_X_AXIS_DURATION, currentDuration * 0.8));
+      });
+
+      chartZoomOutButton.addEventListener('click', () => {
+        if (!chart) return;
+        const currentDuration = chart.scales.x.max - chart.scales.x.min;
+        const maximumDuration = chartStartTime === null
+          ? currentDuration * 1.25
+          : Math.max(currentDuration, Date.now() - chartStartTime);
+        setChartTimeWindow(Math.min(maximumDuration, currentDuration * 1.25));
+      });
+
+      chartZoomResetButton.addEventListener('click', () => {
+        if (!chart) return;
+        chart.resetZoom('none');
+        autoCompressTimeAxis = true;
+        const realtime = chart.options.scales.x.realtime;
+        realtime.delay = 0;
+        realtime.duration = chartStartTime === null
+          ? INITIAL_X_AXIS_DURATION
+          : Math.max(INITIAL_X_AXIS_DURATION, Date.now() - chartStartTime);
+        chart.update('none');
+      });
 
       function updateM0ProtectionAvailability() {
         const enabled = currentControlMode === 'NC' && document.body.classList.contains('status-connected');
