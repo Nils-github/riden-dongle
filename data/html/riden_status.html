@@ -1384,6 +1384,23 @@
         }
       }
 
+      const controlPanels = document.querySelectorAll('.control-panel');
+      let highestPanelZIndex = 1;
+
+      function resetPanelStackingOrder() {
+        controlPanels.forEach(panel => {
+          panel.style.removeProperty('z-index');
+        });
+        highestPanelZIndex = 1;
+      }
+
+      controlPanels.forEach(panel => {
+        panel.addEventListener('pointerdown', event => {
+          if (event.button !== 0) return;
+          panel.style.zIndex = String(++highestPanelZIndex);
+        }, true);
+      });
+
       let activeDrag = null;
       document.querySelectorAll('.draggable .drag-handle').forEach(handle => {
         handle.addEventListener('pointerdown', event => {
@@ -1473,6 +1490,7 @@
 
       document.getElementById('resetLayoutBtn').addEventListener('click', function () {
         loadLayout(defaultLayout);
+        resetPanelStackingOrder();
         saveLayout();
       });
 
