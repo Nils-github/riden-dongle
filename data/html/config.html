@@ -4,7 +4,154 @@
       <meta charset="UTF-8">
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
       <title>Riden Controller - General Settings</title>
-      <link rel="stylesheet" href="/static/style.css">
+      <style>
+         body {
+            font-family: Arial, sans-serif;
+            background-color: #000;
+            color: #fff;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            margin: 0;
+            text-shadow: 0 0 5px rgba(255, 69, 0, 0.8), 0 0 10px rgba(255, 69, 0, 0.6), 0 0 15px rgba(255, 69, 0, 0.4);
+         }
+
+         .container {
+            max-width: 800px;
+            min-width: 500px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #1b1b1b;
+            color: #fff;
+            border-radius: 10px;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.5);
+            text-align: center;
+         }
+
+         label {
+            display: block;
+            margin-top: 20px;
+            margin-right: 10px;
+            font-size: 0.9em;
+         }
+
+         select {
+            width: auto;
+            padding: 5px;
+            margin: 5px;
+            font-size: 0.9em;
+            border-radius: 5px;
+            border: 1px solid #ccc;
+            background-color: #fff;
+            color: #000;
+         }
+
+         input[type="submit"] {
+            padding: 5px 10px;
+            margin: 5px;
+            font-size: 0.9em;
+            border-radius: 3px;
+            background-color: #ff4500;
+            color: #fff;
+            border: none;
+            cursor: pointer;
+         }
+
+         input[type="submit"]:hover {
+            background-color: #e03e00;
+         }
+
+         .menu-bar {
+            background-color: #000;
+            padding: 10px;
+            display: flex;
+            justify-content: flex-start;
+         }
+
+         .menu-item {
+            margin-right: 20px;
+            position: relative;
+            cursor: pointer;
+         }
+
+         .menu-item a {
+            text-decoration: none;
+            color: #ff4500;
+            padding: 5px 10px;
+            display: block;
+         }
+
+         .menu-item a:hover {
+            background-color: #ff4500;
+            color: #fff;
+         }
+
+         .menu-item > summary {
+            display: block;
+            margin: 0;
+            padding: 5px 10px;
+            border: 0;
+            background: transparent;
+            color: #ff4500;
+            font: inherit;
+            text-align: left;
+            cursor: pointer;
+            list-style: none;
+         }
+
+         .menu-item > summary::-webkit-details-marker {
+            display: none;
+         }
+
+         .menu-item > summary:hover {
+            background-color: #ff4500;
+            color: #fff;
+         }
+
+         .submenu {
+            display: none;
+            position: absolute;
+            top: 100%;
+            left: 0;
+            background-color: #000;
+            border: 1px solid #ff4500;
+            min-width: 150px;
+            z-index: 1000;
+         }
+
+         .submenu a {
+            padding: 5px 15px;
+         }
+
+         .settings-menu[open] .submenu {
+            display: block;
+         }
+
+         .logo-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin-bottom: 10px;
+         }
+
+         .logo {
+            display: block;
+            width: auto;
+            height: auto;
+         }
+
+         .overlay-text {
+            position: static;
+            margin: 0;
+            color: #ff4500;
+            font-size: 2em;
+            font-weight: bold;
+            text-align: center;
+            text-shadow: 0 0 5px rgba(255, 69, 0, 0.8), 0 0 10px rgba(255, 69, 0, 0.6), 0 0 15px rgba(255, 69, 0, 0.4);
+            filter: drop-shadow(0 0 10px rgba(0, 0, 0, 0.8));
+         }
+      </style>
    </head>
    <body>
       <div class="logo-container">
@@ -19,15 +166,15 @@
             <div class="menu-item">
                <a href="/webserial">Web Serial Console</a>
             </div>
-            <div class="menu-item">
-               <a href="#">Settings</a>
+            <details class="menu-item settings-menu">
+               <summary class="settings-toggle">Settings</summary>
                <div class="submenu">
                   <div class="scanlines crt-colorsep">
                      <a href="/wifi">Wifi</a>
                      <a href="/config">Timezone / UART</a>
                   </div>
                </div>
-            </div>
+            </details>
          </div>
       </div>
       <div id="container-general" class="container">

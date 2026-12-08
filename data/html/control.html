@@ -5,7 +5,6 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Riden Controller - PSU Control</title>
-  <link rel="stylesheet" href="/static/style.css">
   <script src="/static/chart.min.js"></script>
   <script src="/static/chartjs-adapter-date-fns.min.js"></script>
   <script src="/static/chartjs-plugin-streaming.min.js"></script>
@@ -26,6 +25,35 @@
 
     h1 {
       color: #ff4500;
+    }
+
+    label {
+      display: block;
+      margin-top: 20px;
+      margin-right: 10px;
+      font-size: 0.9em;
+    }
+
+    input[type="number"],
+    select {
+      width: auto;
+      padding: 5px;
+      margin: 5px;
+      font-size: 0.9em;
+      border-radius: 3px;
+      border: 1px solid #ccc;
+      background-color: #fff;
+      color: #000;
+    }
+
+    input,
+    select {
+      padding: 5px;
+      border-radius: 5px;
+      border: 1px solid #ccc;
+      background-color: #fff;
+      color: #000;
+      font-size: 0.9em;
     }
 
     input[type="submit"],
