@@ -640,6 +640,7 @@
 
     .chart-zoom-controls {
       display: flex;
+      align-items: center;
       gap: 4px;
     }
 
@@ -655,9 +656,92 @@
       text-shadow: none;
     }
 
+    .chart-record-controls {
+      display: flex;
+      align-items: center;
+      flex-shrink: 0;
+      gap: 4px;
+    }
+
+    .chart-record-controls button {
+      margin: 0;
+      padding: 3px 7px;
+      font-size: 0.8em;
+    }
+
+    #sdLoggingToggleButton[aria-pressed="false"] {
+      background-color: #666;
+    }
+
+    #sdLoggingToggleButton[aria-pressed="false"]:hover {
+      background-color: #555;
+    }
+
+    #sdLoggingToggleButton[aria-pressed="true"] {
+      background-color: #228b22;
+    }
+
+    #sdLoggingToggleButton[aria-pressed="true"]:hover {
+      background-color: #1d761d;
+    }
+
+    .sd-files-dialog {
+      box-sizing: border-box;
+      width: min(420px, calc(100vw - 32px));
+      max-width: calc(100vw - 32px);
+      border: 1px solid #ff4500;
+      border-radius: 6px;
+      background: #222;
+      color: #fff;
+      text-shadow: none;
+    }
+
+    .sd-files-dialog::backdrop {
+      background: rgba(0, 0, 0, 0.7);
+    }
+
+    .sd-files-dialog h2 {
+      margin-top: 0;
+      color: #ff4500;
+    }
+
+    .sd-files-dialog label {
+      display: block;
+      margin-bottom: 6px;
+    }
+
+    #sdFileSelect {
+      box-sizing: border-box;
+      width: 100%;
+      min-height: 180px;
+      background: #111;
+      color: #fff;
+    }
+
+    #sdFilesMessage {
+      min-height: 1.2em;
+      color: #ccc;
+    }
+
+    .sd-files-dialog-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 6px;
+    }
+
+    .sd-files-dialog-actions button {
+      margin: 0;
+    }
+
     #sensorChartContainer {
       display: flex;
       flex-direction: column;
+    }
+
+    #sensorChartContainer > .drag-handle {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
     }
 
     #sensorChartContainer > .drag-handle,
@@ -708,14 +792,18 @@
   <button id="resetLayoutBtn" style="margin-bottom: 10px;">Reset Layout</button>
   <div id="root">
     <div id="sensorChartContainer" class="control-panel draggable resizable">
-      <h3 class="drag-handle">Realtime status</h3>
+      <h3 class="drag-handle">Realtime status <span class="chart-zoom-hint">Drag to zoom</span></h3>
       <div class="chart-toolbar">
         <div class="chart-zoom-controls" role="group" aria-label="Chart zoom controls">
           <button id="chartZoomInButton" type="button" aria-label="Zoom in">Zoom In</button>
           <button id="chartZoomOutButton" type="button" aria-label="Zoom out">Zoom Out</button>
           <button id="chartZoomResetButton" type="button" aria-label="Reset chart zoom">Auto Fit</button>
+          <button id="graphToggleButton" type="button" aria-pressed="true">Stop Graph</button>
         </div>
-        <span class="chart-zoom-hint">Drag to zoom</span>
+        <div class="chart-record-controls" role="group" aria-label="SD logging controls">
+          <button id="sdLoggingToggleButton" type="button" aria-pressed="false">Log to SD</button>
+          <button id="sdDownloadButton" type="button">Download</button>
+        </div>
       </div>
       <div class="chart-canvas-wrapper">
         <canvas id="sensorChart"></canvas>
@@ -827,6 +915,16 @@
       <div class="resize-handle"></div>
     </div>
   </div>
+  <dialog id="sdFilesDialog" class="sd-files-dialog" aria-labelledby="sdFilesDialogTitle">
+    <h2 id="sdFilesDialogTitle">Download SD Log</h2>
+    <label for="sdFileSelect">Choose a log file</label>
+    <select id="sdFileSelect" size="8" disabled></select>
+    <p id="sdFilesMessage" role="status" aria-live="polite"></p>
+    <div class="sd-files-dialog-actions">
+      <button id="sdDownloadSelectedButton" type="button" disabled>Download Selected</button>
+      <button id="sdFilesCancelButton" type="button">Cancel</button>
+    </div>
+  </dialog>
   <script>
     let updateStatusSetpoints = () => {};
 
@@ -889,6 +987,134 @@
       let latestChartValues = null;
       let chartStartTime = null;
       let autoCompressTimeAxis = true;
+      let graphRunning = true;
+      let sdLoggingEnabled = false;
+      let lastSdError = '';
+
+      const graphToggleButton = document.getElementById('graphToggleButton');
+      const sdLoggingToggleButton = document.getElementById('sdLoggingToggleButton');
+      const sdDownloadButton = document.getElementById('sdDownloadButton');
+      const sdFilesDialog = document.getElementById('sdFilesDialog');
+      const sdFileSelect = document.getElementById('sdFileSelect');
+      const sdFilesMessage = document.getElementById('sdFilesMessage');
+      const sdDownloadSelectedButton = document.getElementById('sdDownloadSelectedButton');
+      const sdFilesCancelButton = document.getElementById('sdFilesCancelButton');
+      graphToggleButton.disabled = true;
+      sdLoggingToggleButton.disabled = true;
+
+      function updateGraphControls(running, loggingEnabled) {
+        const graphStateChanged = graphRunning !== running;
+        if (graphStateChanged && graphRunning && !running) latestChartValues = null;
+        graphRunning = running;
+        sdLoggingEnabled = loggingEnabled;
+        graphToggleButton.textContent = running ? 'Stop Graph' : 'Start Graph';
+        graphToggleButton.setAttribute('aria-pressed', String(running));
+        sdLoggingToggleButton.textContent = 'Log to SD';
+        sdLoggingToggleButton.setAttribute('aria-pressed', String(loggingEnabled));
+        if (chart && graphStateChanged) {
+          chart.options.scales.x.realtime.pause = !running;
+          chart.update('none');
+        }
+      }
+
+      async function sendGraphControl(endpoint, property, value) {
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({ [property]: String(value) })
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          throw new Error(result.error || `HTTP ${response.status}: ${response.statusText}`);
+        }
+        updateGraphControls(result.running, result.logging);
+      }
+
+      graphToggleButton.addEventListener('click', async () => {
+        graphToggleButton.disabled = true;
+        try {
+          await sendGraphControl('/graph/control', 'running', !graphRunning);
+        } catch (error) {
+          console.error('Unable to change graph state:', error);
+          alert(error.message);
+        } finally {
+          graphToggleButton.disabled = false;
+        }
+      });
+
+      sdLoggingToggleButton.addEventListener('click', async () => {
+        sdLoggingToggleButton.disabled = true;
+        try {
+          await sendGraphControl('/graph/logging', 'enabled', !sdLoggingEnabled);
+        } catch (error) {
+          console.error('Unable to change SD logging state:', error);
+          alert(error.message);
+        } finally {
+          sdLoggingToggleButton.disabled = false;
+        }
+      });
+
+      sdDownloadButton.addEventListener('click', async () => {
+        sdFilesDialog.showModal();
+        sdFileSelect.replaceChildren();
+        sdFileSelect.disabled = true;
+        sdDownloadSelectedButton.disabled = true;
+        sdFilesMessage.textContent = 'Loading files...';
+
+        try {
+          const response = await fetch('/sd/files', { cache: 'no-store' });
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok) {
+            throw new Error(result.error || `HTTP ${response.status}: ${response.statusText}`);
+          }
+          if (!Array.isArray(result.files) || result.files.length === 0) {
+            sdFilesMessage.textContent = result.active
+              ? 'Stop SD logging to download the current log.'
+              : 'No log files found on the SD card.';
+            return;
+          }
+
+          result.files.forEach(file => {
+            const option = document.createElement('option');
+            option.value = file.name;
+            option.textContent = `${file.name} (${Number(file.size).toLocaleString()} bytes)`;
+            sdFileSelect.append(option);
+          });
+          sdFileSelect.selectedIndex = -1;
+          sdFileSelect.disabled = false;
+          sdFilesMessage.textContent = result.active
+            ? 'The current log is not listed while it is being written.'
+            : 'Select a file to download.';
+        } catch (error) {
+          console.error('Unable to list SD log files:', error);
+          sdFilesMessage.textContent = error.message || 'Unable to list SD log files.';
+        }
+      });
+
+      sdFileSelect.addEventListener('change', () => {
+        sdDownloadSelectedButton.disabled = !sdFileSelect.value;
+      });
+
+      sdDownloadSelectedButton.addEventListener('click', () => {
+        if (!sdFileSelect.value) return;
+        window.location.href = `/sd/download?file=${encodeURIComponent(sdFileSelect.value)}`;
+      });
+
+      sdFilesCancelButton.addEventListener('click', () => {
+        sdFilesDialog.close();
+      });
+
+      fetch('/graph/status')
+        .then(response => {
+          if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+          return response.json();
+        })
+        .then(result => updateGraphControls(result.running, result.logging))
+        .catch(error => console.error('Unable to load graph state:', error))
+        .finally(() => {
+          graphToggleButton.disabled = false;
+          sdLoggingToggleButton.disabled = false;
+        });
 
       function syncRealtimeWindowToZoom(chart) {
         const xScale = chart.scales.x;
@@ -992,11 +1218,12 @@
               },
               realtime: {
                 delay: 0,
+                pause: false,
                 refresh: 1000,
                 duration: INITIAL_X_AXIS_DURATION,
                 ttl: INITIAL_X_AXIS_DURATION,
                 onRefresh: function (chart) {
-                  if (!latestChartValues || !latestChartValues.some(Number.isFinite)) return;
+                  if (!graphRunning || !latestChartValues || !latestChartValues.some(Number.isFinite)) return;
                   const now = Date.now();
                   if (chartStartTime === null) chartStartTime = now;
                   const sessionDuration = Math.max(INITIAL_X_AXIS_DURATION, now - chartStartTime);
@@ -1279,6 +1506,15 @@
           data.current_set,
           data.current_out
         ].map(value => value === null ? NaN : Number(value));
+        if (typeof data.graph_running === 'boolean' && typeof data.sd_logging === 'boolean') {
+          updateGraphControls(data.graph_running, data.sd_logging);
+        }
+        if (data.sd_error && data.sd_error !== lastSdError) {
+          lastSdError = data.sd_error;
+          alert(data.sd_error);
+        } else if (!data.sd_error) {
+          lastSdError = '';
+        }
 
         updateStatusSetpoints(data);
         syncM0ProtectionInput(m0OvpInput, data.m0_ovp, data.voltage_max);

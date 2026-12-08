@@ -61,8 +61,18 @@ On the WT32-ETH01, connect Ethernet to a network with DHCP enabled. The web inte
 network information page shows the assigned addresses for connected interfaces; generated
 VISA resource strings use the Ethernet address when available and otherwise use WiFi.
 
-WiFi can be enabled or disabled with a switch/signal on GPIO14: HIGH or OPEN enables WiFi and LOW
-disables it. The input uses the internal pull-down.
+WiFi can be enabled or disabled with a switch/signal on GPIO39: HIGH enables WiFi and LOW disables
+it. GPIO39 is input-only and has no internal pull-up/down, so provide an external pull-up to 3.3V
+if an open switch should enable WiFi.
+
+The optional FAT-formatted microSD card uses SPI with MISO=GPIO36, MOSI=GPIO32, SCLK=GPIO15, and
+CS=GPIO14. GPIO15 is ESP32 boot-strapping pins; ensure the SD module does not
+drive unexpected levels on it while the ESP32 is resetting.
+
+With the graph running and “Log to SD” enabled, the firmware writes CSV samples to sequential
+`LOG00001.CSV`-style files in the card root. Stopping the graph closes the current file; starting
+it again begins a new log file. Completed log files can be selected and downloaded from the
+status page’s Download button.
 
 ## Warning
 

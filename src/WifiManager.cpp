@@ -5,7 +5,7 @@
 #define WIFI_CREDENTIALS_FILE "/wifi_credentials.txt"
 #define AP_SSID "ESP32_AP"
 #define WIFI_TIMEOUT_MS 20000 // 20 second WiFi connection timeout
-#define WIFI_ENABLE_PIN 14
+#define WIFI_ENABLE_PIN 39
 #define WIFI_ENABLE_DEBOUNCE_MS 50
 #define WIFI_RETRY_INTERVAL_MS 30000
 
@@ -25,7 +25,7 @@ bool wifiConnectPending = false;
 
 void WifiManagerClass::begin()
 {
-    pinMode(WIFI_ENABLE_PIN, INPUT_PULLUP);
+    pinMode(WIFI_ENABLE_PIN, INPUT);
     wifiEnabled = digitalRead(WIFI_ENABLE_PIN) == HIGH;
     enablePinCandidate = wifiEnabled;
     enablePinCandidateSince = millis();
@@ -46,7 +46,7 @@ void WifiManagerClass::begin()
         // without enabling the Wi-Fi radio.
         WiFi.mode(WIFI_STA);
         WiFi.mode(WIFI_OFF);
-        Serial.println("WiFi disabled by GPIO14.");
+        Serial.println("WiFi disabled by GPIO39.");
         return;
     }
 
@@ -80,7 +80,7 @@ void WifiManagerClass::loop()
     wifiEnabled = pinState;
     if (wifiEnabled)
     {
-        Serial.println("WiFi enabled by GPIO14.");
+        Serial.println("WiFi enabled by GPIO39.");
         if (ssid.isEmpty() || _password.isEmpty())
         {
             startAPMode();
@@ -92,7 +92,7 @@ void WifiManagerClass::loop()
     }
     else
     {
-        Serial.println("WiFi disabled by GPIO14.");
+        Serial.println("WiFi disabled by GPIO39.");
         WiFi.mode(WIFI_OFF);
         wifiConnectPending = false;
     }
