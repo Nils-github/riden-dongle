@@ -1116,14 +1116,24 @@
           sdLoggingToggleButton.disabled = false;
         });
 
+      function setRealtimeWindow(chart, duration, centerTime) {
+        if (!Number.isFinite(duration) || !Number.isFinite(centerTime)) return;
+
+        const windowDuration = Math.max(MIN_X_AXIS_DURATION, duration);
+        const windowEnd = centerTime + windowDuration / 2;
+        const realtime = chart.options.scales.x.realtime;
+        const scaleMax = chart.scales.x.max;
+        const referenceTime = Number.isFinite(scaleMax) ? scaleMax + realtime.delay : Date.now();
+        realtime.duration = windowDuration;
+        realtime.delay = referenceTime - windowEnd;
+        autoCompressTimeAxis = false;
+      }
+
       function syncRealtimeWindowToZoom(chart) {
         const xScale = chart.scales.x;
         if (!xScale || !Number.isFinite(xScale.min) || !Number.isFinite(xScale.max)) return;
 
-        const realtime = chart.options.scales.x.realtime;
-        realtime.duration = Math.max(MIN_X_AXIS_DURATION, xScale.max - xScale.min);
-        realtime.delay = Math.max(0, Date.now() - xScale.max);
-        autoCompressTimeAxis = false;
+        setRealtimeWindow(chart, xScale.max - xScale.min, (xScale.min + xScale.max) / 2);
       }
 
       try {
@@ -1133,11 +1143,8 @@
           const firstTime = scale.getValueForPixel(from);
           const secondTime = scale.getValueForPixel(to);
           if (!Number.isFinite(firstTime) || !Number.isFinite(secondTime)) return;
-          const selectedEnd = Math.max(firstTime, secondTime);
-          const realtime = scale.chart.options.scales[scale.id].realtime;
-          realtime.duration = Math.max(MIN_X_AXIS_DURATION, Math.abs(secondTime - firstTime));
-          realtime.delay = Math.max(0, Date.now() - selectedEnd);
-          autoCompressTimeAxis = false;
+          const selectionCenter = (firstTime + secondTime) / 2;
+          setRealtimeWindow(scale.chart, Math.abs(secondTime - firstTime), selectionCenter);
         };
         Chart.register(ChartStreaming, ChartZoom);
         chart = new Chart(ctx, {
@@ -1315,14 +1322,11 @@
       function setChartTimeWindow(duration) {
         if (!chart) return;
 
-        const now = Date.now();
-        const end = now;
-        const start = end - duration;
-        const realtime = chart.options.scales.x.realtime;
-        realtime.duration = duration;
-        realtime.delay = 0;
-        autoCompressTimeAxis = false;
-        chart.zoomScale('x', { min: start, max: end }, 'none');
+        const xScale = chart.scales.x;
+        if (!xScale || !Number.isFinite(xScale.min) || !Number.isFinite(xScale.max)) return;
+
+        setRealtimeWindow(chart, duration, (xScale.min + xScale.max) / 2);
+        chart.update('none');
       }
 
       chartZoomInButton.addEventListener('click', () => {
