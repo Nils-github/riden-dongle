@@ -66,57 +66,6 @@ static bool parsePresetIndex(AsyncWebServerRequest *request, uint8_t &index)
     return true;
 }
 
-static String voltage_to_string(double voltage)
-{
-    if (voltage < 1) {
-        return String(voltage * 1000, 0) + " mV";
-    } else {
-        return String(voltage, 3) + " V";
-    }
-}
-
-static String current_to_string(double current)
-{
-    if (current < 1) {
-        return String(current * 1000, 0) + " mA";
-    } else {
-        return String(current, 3) + " A";
-    }
-}
-
-static String power_to_string(double power)
-{
-    if (power < 1) {
-        return String(power * 1000, 0) + " mW";
-    } else {
-        return String(power, 3) + " W";
-    }
-}
-
-static String protection_to_string(Protection protection)
-{
-    switch (protection) {
-    case Protection::OVP:
-        return "OVP";
-    case Protection::OCP:
-        return "OCP";
-    default:
-        return "None";
-    }
-}
-
-static String outputmode_to_string(OutputMode output_mode)
-{
-    switch (output_mode) {
-    case OutputMode::CONSTANT_VOLTAGE:
-        return "Constant Voltage";
-    case OutputMode::CONSTANT_CURRENT:
-        return "Constant Current";
-    default:
-        return "Unknown";
-    }
-}
-
 static String language_to_string(uint16_t language_id)
 {
     String language;
@@ -181,22 +130,18 @@ bool RidenHttpServer::begin()
 
     WebSerial.begin(_server);
     ElegantOTA.begin(_server);
-    RidenStatus.begin(_server, _modbus, "/riden_status");
+    RidenStatus.begin(_server, _modbus, "/control");
 
     _server->on("/info", HTTP_GET, [this](AsyncWebServerRequest *request)
                 { this->handle_info_get(request); });
-    _server->on("/psu/", HTTP_GET, [this](AsyncWebServerRequest *request)
-                { this->handle_psu_get(request); });
     _server->on("/config", HTTP_GET, [this](AsyncWebServerRequest *request)
                 { this->_handlePsuConfigPage(request); });
     _server->on("/config", HTTP_POST, [this](AsyncWebServerRequest *request)
                 { this->handle_config_post(request); });
     _server->on("/config/", HTTP_POST, [this](AsyncWebServerRequest *request)
                 { this->handle_config_post(request); });
-    _server->on("/control/", HTTP_GET, [this](AsyncWebServerRequest *request)
-                { this->handle_control_get(request); });
-    _server->on("/status", [this](AsyncWebServerRequest *request)
-                { this->handle_status_get(request); });
+    _server->on("/control/", HTTP_GET, [](AsyncWebServerRequest *request)
+                { request->redirect("/control"); });
     _server->on("/set_i", HTTP_POST, [this](AsyncWebServerRequest *request)
                 { this->handle_set_i(request); });
     _server->on("/set_v", HTTP_POST, [this](AsyncWebServerRequest *request)
@@ -330,29 +275,6 @@ uint16_t RidenHttpServer::port()
     return HTTP_RAW_PORT;
 }
 
-void RidenHttpServer::handle_root_get(AsyncWebServerRequest *request)
-{
-    AsyncResponseStream *response = request->beginResponseStream("text/html", HTTP_SMALL_RESPONSE_BUFFER_SIZE);
-    response->print(HTML_HEADER);
-    response->print("<div class='box'>");
-    response->print("<a style='float:right' href='.'>Refresh</a><h2>Power Supply Details</h2>");
-    response->print("<table class='info'>");
-    response->print("<tbody>");
-
-    _server->on("/redirect/internal", HTTP_GET, [](AsyncWebServerRequest *request){    request->redirect("/hello"); });
-
-    response->print("</tbody>");
-    response->print("</table>");
-    response->print("</div>");
-    if (_modbus->is_connected()) {
-        send_dongle_info(response);
-    } else {
-        response->print(HTML_NO_CONNECTION_BODY);
-    }
-    response->print(HTML_FOOTER);
-    request->send(response);
-}
-
 void RidenHttpServer::handle_info_get(AsyncWebServerRequest *request)
 {
     AsyncResponseStream *response = request->beginResponseStream("text/html", HTTP_DETAILS_RESPONSE_BUFFER_SIZE);
@@ -370,107 +292,6 @@ void RidenHttpServer::handle_info_get(AsyncWebServerRequest *request)
     response->print(HTML_FOOTER);
     request->send(response);
 }
-
-void RidenHttpServer::handle_psu_get(AsyncWebServerRequest *request)
-{
-    AllValues all_values;
-    
-    AsyncResponseStream *response = request->beginResponseStream("text/html", HTTP_DETAILS_RESPONSE_BUFFER_SIZE);
-
-    if (_modbus->is_connected() && RidenStatus.getAllValues(all_values)) {
-        response->print("<div class='box'>");
-        response->print("<a style='float:right' href='.'>Refresh</a><h2>Power Supply Details</h2>");
-        response->print("<table class='info'>");
-        response->print("<tbody>");
-        send_info_row(response, "Output", all_values.output_on ? "On" : "Off");
-        send_info_row(response, "Set", voltage_to_string(all_values.voltage_set) + " / " + current_to_string(all_values.current_set));
-        send_info_row(response, "Out",
-                      voltage_to_string(all_values.voltage_out) + " / " + current_to_string(all_values.current_out) + " / " + power_to_string(all_values.power_out));
-        send_info_row(response, "Protection", protection_to_string(all_values.protection));
-        send_info_row(response, "Output Mode", outputmode_to_string(all_values.output_mode));
-        send_info_row(response, "Current Range", String(all_values.current_range, 10));
-        send_info_row(response, "Battery Mode", all_values.is_battery_mode ? "Yes" : "No");
-        send_info_row(response, "Voltage Battery", voltage_to_string(all_values.voltage_battery));
-        send_info_row(response, "Ah", String(all_values.ah, 3) + " Ah");
-        send_info_row(response, "Wh", String(all_values.wh, 3) + " Wh");
-        response->print("</tbody>");
-        response->print("</table>");
-        response->print("</div>");
-
-        response->print("<div class='box'>");
-        response->print("<h2>Environment</h2>");
-        response->print("<table class='info'>");
-        response->print("<tbody>");
-        send_info_row(response, "Voltage In", voltage_to_string(all_values.voltage_in));
-        send_info_row(response, "System Temperature", String(all_values.system_temperature_celsius, 0) + "&deg;C" + " / " + String(all_values.system_temperature_fahrenheit, 0) + "&deg;F");
-        send_info_row(response, "Probe Temperature", String(all_values.probe_temperature_celsius, 0) + "&deg;C" + " / " + String(all_values.probe_temperature_fahrenheit, 0) + "&deg;F");
-        response->print("</tbody>");
-        response->print("</table>");
-        response->print("</div>");
-
-        response->print("<div class='box'>");
-        response->print("<h2>Settings</h2>");
-        response->print("<table class='info'>");
-        response->print("<tbody>");
-        send_info_row(response, "Keypad Locked", all_values.keypad_locked ? "Yes" : "No");
-        char clock_string[20];
-        sprintf(clock_string, "%04u-%02u-%02u %02u:%02u:%02u",
-                all_values.clock.tm_year + 1900,
-                all_values.clock.tm_mon + 1,
-                all_values.clock.tm_mday,
-                all_values.clock.tm_hour,
-                all_values.clock.tm_min,
-                all_values.clock.tm_sec);
-        send_info_row(response, "Time", clock_string);
-        send_info_row(response, "Take OK", all_values.is_take_ok ? "Yes" : "No");
-        send_info_row(response, "Take Out", all_values.is_take_out ? "Yes" : "No");
-        send_info_row(response, "Power on boot", all_values.is_power_on_boot ? "Yes" : "No");
-        send_info_row(response, "Buzzer enabled", all_values.is_buzzer_enabled ? "Yes" : "No");
-        send_info_row(response, "Logo", all_values.is_logo ? "Yes" : "No");
-        send_info_row(response, "Language", language_to_string(all_values.language));
-        send_info_row(response, "Brightness", String(all_values.brightness, 10));
-        response->print("</tbody>");
-        response->print("</table>");
-        response->print("</div>");
-
-        response->print("<div class='box'>");
-        response->print("<h2>Calibration</h2>");
-        response->print("<table class='info'>");
-        response->print("<tbody>");
-        send_info_row(response, "V_OUT_ZERO", String(all_values.calibration.V_OUT_ZERO, 10));
-        send_info_row(response, "V_OUT_SCALE", String(all_values.calibration.V_OUT_SCALE, 10));
-        send_info_row(response, "V_BACK_ZERO", String(all_values.calibration.V_BACK_ZERO, 10));
-        send_info_row(response, "V_BACK_SCALE", String(all_values.calibration.V_BACK_SCALE, 10));
-        send_info_row(response, "I_OUT_ZERO", String(all_values.calibration.I_OUT_ZERO, 10));
-        send_info_row(response, "I_OUT_SCALE", String(all_values.calibration.I_OUT_SCALE, 10));
-        send_info_row(response, "I_BACK_ZERO", String(all_values.calibration.I_BACK_ZERO, 10));
-        send_info_row(response, "I_BACK_SCALE", String(all_values.calibration.I_BACK_SCALE, 10));
-        response->print("</tbody>");
-        response->print("</table>");
-        response->print("</div>");
-
-        response->print("<div class='box'>");
-        response->print("<h2>Presets</h2>");
-        response->print("<table class='info'>");
-        response->print("<tbody>");
-        for (int preset = 0; preset < NUMBER_OF_PRESETS; preset++) {
-            response->print("<tr><th colspan='2' style='text-align:left'>Preset " + String(preset + 1, 10) + " (M" + String(preset + 1, 10) + ")" + "</th></tr>");
-            send_info_row(response, "Preset Voltage", voltage_to_string(all_values.presets[preset].voltage));
-            send_info_row(response, "Preset Current", current_to_string(all_values.presets[preset].current));
-            send_info_row(response, "Preset OVP", voltage_to_string(all_values.presets[preset].over_voltage_protection));
-            send_info_row(response, "Preset OCP", current_to_string(all_values.presets[preset].over_current_protection));
-        }
-        response->print("</tbody>");
-        response->print("</table>");
-        response->print("</div>");
-    } else {
-        response->print(HTML_NO_CONNECTION_BODY);
-    }
-    response->print(HTML_FOOTER);
-    response->print("");
-    request->send(response);
-}
-
 
 String RidenHttpServer::_htmlPsuConfigPageProcessor(const String &var)
 {
@@ -541,72 +362,6 @@ void RidenHttpServer::handle_reboot_dongle_get(AsyncWebServerRequest *request)
     LittleFS.end();
     ESP.restart();
     delay(1000);
-}
-
-void RidenHttpServer::handle_control_get(AsyncWebServerRequest *request)
-{
-    constexpr size_t header_length = sizeof(HTML_HEADER) - 1;
-    constexpr size_t body_length = sizeof(HTML_CONTROL_BODY) - 1;
-    constexpr size_t footer_length = sizeof(HTML_FOOTER) - 1;
-    constexpr size_t response_length = header_length + body_length + footer_length;
-
-    AsyncWebServerResponse *response = request->beginResponse(
-        "text/html", response_length,
-        [=](uint8_t *buffer, size_t max_length, size_t index) -> size_t {
-            const char *sections[] = {HTML_HEADER, HTML_CONTROL_BODY, HTML_FOOTER};
-            const size_t lengths[] = {header_length, body_length, footer_length};
-            size_t copied = 0;
-
-            for (size_t section = 0; section < 3 && copied < max_length; ++section) {
-                if (index >= lengths[section]) {
-                    index -= lengths[section];
-                    continue;
-                }
-
-                size_t count = lengths[section] - index;
-                if (count > max_length - copied) {
-                    count = max_length - copied;
-                }
-                memcpy_P(buffer + copied, sections[section] + index, count);
-                copied += count;
-                index = 0;
-            }
-
-            return copied;
-        });
-    request->send(response);
-}
-
-void RidenHttpServer::handle_status_get(AsyncWebServerRequest *request)
-{
-    AllValues all_values;
-    // Make sure this is below 800ms, because otherwise the graph will suffer
-    if (_modbus->is_connected() && RidenStatus.getAllValues(all_values)) {
-        String s = "{";
-        s += "\"out_on\": " + String(all_values.output_on ? "true" : "false");
-        s += ",\"set_v\": " + String(all_values.voltage_set, 3);
-        s += ",\"set_c\": " + String(all_values.current_set, 3);
-        s += ",\"out_v\": " + String(all_values.voltage_out, 3);
-        s += ",\"out_c\": " + String(all_values.current_out, 3);
-        s += ",\"batt_mode\": " + String(all_values.is_battery_mode ? "true" : "false");
-        s += ",\"cvmode\": " + String(all_values.output_mode == OutputMode::CONSTANT_VOLTAGE ? "true" : "false");
-        s += ",\"prot\": \"" + protection_to_string(all_values.protection) + "\"";
-        s += ",\"batt_v\": " + String(all_values.voltage_battery, 3);
-        if (all_values.probe_temperature_celsius < -50.0) {
-            s += ",\"ext_t_c\": null";
-        } else {
-            s += ",\"ext_t_c\": " + String(all_values.probe_temperature_celsius, 2);
-        }
-        s += ",\"int_t_c\": " + String(all_values.system_temperature_celsius, 2);
-        s += ",\"ah\": " + String(all_values.ah, 3);
-        s += ",\"wh\": " + String(all_values.wh, 3);
-        s += ",\"max_v\": " + String(_modbus->get_max_voltage(), 3);
-        s += ",\"max_c\": " + String(_modbus->get_max_current(), 3);
-        s += "}";
-        request->send(200, "application/json", s);
-    } else {
-        request->send(500, "text/plain", "Not connected to power supply");
-    }
 }
 
 void RidenHttpServer::handle_set_i(AsyncWebServerRequest *request)
@@ -761,7 +516,7 @@ void RidenHttpServer::send_redirect_self(AsyncWebServerRequest *request)
 void RidenHttpServer::send_dongle_info(AsyncResponseStream *response)
 {
     response->print("        <div class='box'>");
-    response->print("            <h2>Riden Dongle</h2>");
+    response->print("            <h2>Riden Network Controller</h2>");
     response->print("            <table class='info'>");
     response->print("                <tbody>");
     send_info_row(response, "Version", RidenDongle::version_string);
@@ -776,17 +531,42 @@ void RidenHttpServer::send_dongle_info(AsyncResponseStream *response)
 void RidenHttpServer::send_power_supply_info(AsyncResponseStream *response)
 {
     String type = _modbus->get_type();
+    AllValues all_values;
 
     response->print("        <div class='box'>");
-    response->print("            <a style='float:right' href='/psu/'>Details</a><h2>Power Supply</h2>");
+    response->print("            <h2>Power Supply</h2>");
     response->print("            <table class='info'>");
     response->print("                <tbody>");
     send_info_row(response, "Model", type);
     send_info_row(response, "Firmware", get_firmware_version());
     send_info_row(response, "Serial Number", get_serial_number());
+    if (RidenStatus.getAllValues(all_values)) {
+        send_power_supply_settings(response, all_values);
+    }
     response->print("                </tbody>");
     response->print("            </table>");
     response->print("        </div>");
+}
+
+void RidenHttpServer::send_power_supply_settings(AsyncResponseStream *response, const AllValues &all_values)
+{
+    send_info_row(response, "Keypad Locked", all_values.keypad_locked ? "Yes" : "No");
+    char clock_string[20];
+    sprintf(clock_string, "%04u-%02u-%02u %02u:%02u:%02u",
+            all_values.clock.tm_year + 1900,
+            all_values.clock.tm_mon + 1,
+            all_values.clock.tm_mday,
+            all_values.clock.tm_hour,
+            all_values.clock.tm_min,
+            all_values.clock.tm_sec);
+    send_info_row(response, "Time", clock_string);
+    send_info_row(response, "Take OK", all_values.is_take_ok ? "Yes" : "No");
+    send_info_row(response, "Take Out", all_values.is_take_out ? "Yes" : "No");
+    send_info_row(response, "Power on boot", all_values.is_power_on_boot ? "Yes" : "No");
+    send_info_row(response, "Buzzer enabled", all_values.is_buzzer_enabled ? "Yes" : "No");
+    send_info_row(response, "Logo", all_values.is_logo ? "Yes" : "No");
+    send_info_row(response, "Language", language_to_string(all_values.language));
+    send_info_row(response, "Brightness", String(all_values.brightness, 10));
 }
 
 void RidenHttpServer::send_network_info(AsyncResponseStream *response)

@@ -28,9 +28,7 @@ class RidenHttpServer
     RidenModbusBridge* _bridge;
     VXI_Server* _vxi_server;
 
-    void handle_root_get(AsyncWebServerRequest *request);
     void handle_info_get(AsyncWebServerRequest *request);
-    void handle_psu_get(AsyncWebServerRequest *request);
     void handle_config_get(AsyncWebServerRequest *request);
     void handle_config_post(AsyncWebServerRequest *request);
     void handle_disconnect_client_post(AsyncWebServerRequest *request);
@@ -39,8 +37,6 @@ class RidenHttpServer
     void finish_firmware_update_post(AsyncWebServerRequest *request);
     void handle_lxi_identification(AsyncWebServerRequest *request);
     void handle_not_found(AsyncWebServerRequest *request);
-    void handle_control_get(AsyncWebServerRequest *request);
-    void handle_status_get(AsyncWebServerRequest *request);
     void handle_set_i(AsyncWebServerRequest *request);
     void handle_set_v(AsyncWebServerRequest *request);
     void handle_set_m0_ovp(AsyncWebServerRequest *request);
@@ -59,6 +55,7 @@ class RidenHttpServer
     void send_network_info(AsyncResponseStream *response);
     void send_services(AsyncResponseStream *response);
     void send_power_supply_info(AsyncResponseStream *response);
+    void send_power_supply_settings(AsyncResponseStream *response, const AllValues &all_values);
     void send_connected_clients(AsyncResponseStream *response);
 
     //void send_as_chunks(AsyncResponseStream *response, const char *str);

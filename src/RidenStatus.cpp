@@ -149,19 +149,19 @@ void RidenStatusClass::begin(AsyncWebServer *server, RidenModbus *modbus, const 
         String statusHtmlRoute = statusRoute.endsWith(".html") ? statusRoute : statusRoute + ".html";
 
         _server->on(statusRoute.c_str(), HTTP_GET, [this](AsyncWebServerRequest *request) {
-            if (LittleFS.exists("/html/riden_status.html")) {
-                request->send(LittleFS, "/html/riden_status.html", "text/html");
+            if (LittleFS.exists("/html/control.html")) {
+                request->send(LittleFS, "/html/control.html", "text/html");
             } else {
-                request->send(404, "text/plain", "Riden status page not found.");
+                request->send(404, "text/plain", "PSU Control page not found.");
             }
         });
 
         if (statusRoute != statusHtmlRoute) {
             _server->on(statusHtmlRoute.c_str(), HTTP_GET, [this](AsyncWebServerRequest *request) {
-                if (LittleFS.exists("/html/riden_status.html")) {
-                    request->send(LittleFS, "/html/riden_status.html", "text/html");
+                if (LittleFS.exists("/html/control.html")) {
+                    request->send(LittleFS, "/html/control.html", "text/html");
                 } else {
-                    request->send(404, "text/plain", "Riden status page not found.");
+                    request->send(404, "text/plain", "PSU Control page not found.");
                 }
             });
         }

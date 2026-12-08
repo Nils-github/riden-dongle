@@ -1,4 +1,4 @@
-# Developing the Riden Dongle Firmware
+# Developing the Riden Network Firmware
 
 ## Development Hardware
 

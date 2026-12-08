@@ -1,4 +1,5 @@
-# Riden Dongle - A Multi-Protocol Firmware for the Riden WiFi Module
+# Riden Network Controller - A Multi-Protocol Firmware for the WT32-ETH01
+# ESP32 WIFI/Ethernet module.
 
 The aim of this fork is to offer a port to ESP32, including :
 - WebSerial (including direct access to the SCPI interface)
