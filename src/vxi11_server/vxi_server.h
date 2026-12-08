@@ -42,9 +42,10 @@ class VXI_Server
 
     void loop();
     void begin(bool bNext = false);
+    void end();
     void begin_next() { begin(true); }
     void advertiseMDNS();
-    bool available() { return (!_client); }
+    bool available() { return initialized && (!_client); }
     uint32_t allocate();
     uint32_t port() { return vxi_port; }
     const char *get_visa_resource();
@@ -65,5 +66,6 @@ class VXI_Server
     uint32_t rw_channel;
     cyclic_uint32_t vxi_port;
     SCPI_handler_interface* _scpi_handler;
+    bool initialized = false;
 };
 

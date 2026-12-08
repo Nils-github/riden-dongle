@@ -777,6 +777,16 @@ bool RidenScpi::begin()
     return true;
 }
 
+void RidenScpi::end()
+{
+    _client.stop();
+    _tcpServer.stop();
+    external_control = false;
+    external_output_ready = false;
+    write_buffer_length = 0;
+    initialized = false;
+}
+
 void RidenScpi::advertiseMDNS()
 {
     LOG_LN("RidenScpi advertising as scpi-raw.");

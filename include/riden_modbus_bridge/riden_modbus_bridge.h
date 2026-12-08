@@ -15,6 +15,8 @@ namespace RidenDongle
 class RidenModbusTCP : public ModbusTCP
 {
   public:
+    void end();
+
     /**
      * @brief Get a list of the connected clients.
      */
@@ -36,6 +38,7 @@ class RidenModbusBridge
   public:
     explicit RidenModbusBridge(RidenModbus* riden_modbus) : _riden_modbus(riden_modbus){};
     bool begin();
+    void end();
     bool loop();
     void advertiseMDNS();
 
@@ -48,7 +51,7 @@ class RidenModbusBridge
 
   private:
     RidenModbus* _riden_modbus;
-    RidenModbusTCP* _modbus_tcp;
+    RidenModbusTCP* _modbus_tcp = nullptr;
     bool initialized = false;
 
     // State of any currently running modbus command

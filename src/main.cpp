@@ -46,7 +46,8 @@ static char hostname[100];
 static bool ethernet_started = false;
 #endif
 static bool mdns_started = false;
-static bool mdns_services_added = false;
+static bool mdns_base_services_added = false;
+static bool mdns_protocol_services_added = false;
 static bool mdns_start_attempted = false;
 static uint32_t mdns_last_attempt = 0;
 
@@ -54,6 +55,7 @@ static bool has_time = false;
 static bool did_update_time = false;
 
 static bool connected = false;
+static bool services_enabled = true;
 volatile bool isSafemode = false;
 static bool useEnPin = false;
 static int enPin = -1;
@@ -93,23 +95,29 @@ static bool startMDNS()
 
 static void advertiseMDNSServices()
 {
-    if (!mdns_started || mdns_services_added) {
+    if (!mdns_started) {
         return;
     }
 
-    LOG_LN("MDNS: Add services");
-    MDNS.addService("arduino", "tcp", 80);
-    MDNS.addServiceTxt("arduino", "tcp", "app_version", RidenDongle::version_string);
-    if (RidenDongle::build_time != nullptr) {
-        MDNS.addServiceTxt("arduino", "tcp", "build_date", RidenDongle::build_time);
+    if (!mdns_base_services_added) {
+        LOG_LN("MDNS: Add HTTP service");
+        MDNS.addService("arduino", "tcp", 80);
+        MDNS.addServiceTxt("arduino", "tcp", "app_version", RidenDongle::version_string);
+        if (RidenDongle::build_time != nullptr) {
+            MDNS.addServiceTxt("arduino", "tcp", "build_date", RidenDongle::build_time);
+        }
+        MDNS.addServiceTxt("arduino", "tcp", "mac", RidenDongle::preferredNetworkMacAddress());
+        http_server->advertiseMDNS();
+        mdns_base_services_added = true;
     }
-    MDNS.addServiceTxt("arduino", "tcp", "mac", RidenDongle::preferredNetworkMacAddress());
 
-    http_server->advertiseMDNS();
-    modbus_bridge->advertiseMDNS();
-    riden_scpi->advertiseMDNS();
-    vxi_server->advertiseMDNS();
-    mdns_services_added = true;
+    if (services_enabled && !mdns_protocol_services_added) {
+        LOG_LN("MDNS: Add protocol services");
+        modbus_bridge->advertiseMDNS();
+        riden_scpi->advertiseMDNS();
+        vxi_server->advertiseMDNS();
+        mdns_protocol_services_added = true;
+    }
 }
 
 /**
@@ -201,6 +209,8 @@ static bool SetupNetwork(const char *hostname)
 
 bool StartServices()
 {
+    services_enabled = true;
+
     // Wait for power supply firmware to boot
     unsigned long boot_delay_start = millis();
     while (!riden_modbus->begin()) {
@@ -250,6 +260,26 @@ bool StartServices()
     return connected;
 }
 
+static void StopServices()
+{
+    services_enabled = false;
+    RidenStatus.end();
+    rpc_bind_server->end();
+    vxi_server->end();
+    modbus_bridge->end();
+    riden_scpi->end();
+    if (mdns_started) {
+        MDNS.end();
+        mdns_started = false;
+        mdns_start_attempted = false;
+        mdns_base_services_added = false;
+        mdns_protocol_services_added = false;
+        startMDNS();
+        advertiseMDNSServices();
+    }
+    LOG_LN("Protocol services stopped; HTTP/WebSerial and PSU Modbus remain active");
+}
+
 /// @brief Init
 bool InitServices()
 {
@@ -282,7 +312,8 @@ void PrintFreeRam()
 
 void DisplayServicesStatus()
 {
-    String status = "modbus : ";
+    const bool protocol_services_running = services_enabled && connected;
+    String status = "Modbus RTU : ";
     if (riden_modbus == nullptr) {
         status.concat("stopped");
     } else {
@@ -294,13 +325,19 @@ void DisplayServicesStatus()
     }
 
     status.concat("\nSCPI : ");
-    if (riden_scpi == nullptr)
+    if (!protocol_services_running || riden_scpi == nullptr)
+        status.concat("stopped");
+    else
+        status.concat("started");
+
+    status.concat("\nModbus TCP bridge : ");
+    if (!protocol_services_running || modbus_bridge == nullptr)
         status.concat("stopped");
     else
         status.concat("started");
 
     status.concat("\nVXI : ");
-    if (vxi_server == nullptr) {
+    if (!protocol_services_running || vxi_server == nullptr) {
         status.concat("stopped");
     } else {
         status.concat("started, ");
@@ -311,7 +348,7 @@ void DisplayServicesStatus()
     }
 
     status.concat("\nRPC bind server : ");
-    if (rpc_bind_server == nullptr)
+    if (!protocol_services_running || rpc_bind_server == nullptr)
         status.concat("stopped");
     else
         status.concat("started");
@@ -426,15 +463,13 @@ void SetupWebSerialCommands()
                 } else if (subcommand.equals("status")) {
                     DisplayServicesStatus();
                 } else if (subcommand.equals("stop")) {
-                //     free(http_server);
-                //     free(rpc_bind_server);
-                //     free(scpi_handler);
-                //     free(modbus_bridge);
-                //     free(riden_scpi);                    
-                //     free(riden_modbus);
+                    StopServices();
+                    DisplayServicesStatus();
                 } else if (subcommand.equals("start"))
                 {
-                    StartServices();
+                    if (!StartServices()) {
+                        WebSerial.println("Service start failed; power supply is unreachable");
+                    }
                     DisplayServicesStatus();
                 }
 
@@ -553,30 +588,33 @@ void setup()
 void loop()
 {
     riden_modbus->loop();
-    if (!connected && riden_modbus->is_connected()) {
+    if (services_enabled && !connected && riden_modbus->is_connected()) {
         StartServices();
     }
 
     if (connected) {
         startMDNS();
         advertiseMDNSServices();
-        if (has_time && !did_update_time) {
-            LOG_LN("Setting PSU clock");
-            // Read time and convert to local timezone
-            time_t now;
-            tm tm;
-            time(&now);
-            localtime_r(&now, &tm);
 
-            riden_modbus->set_clock(tm);
-            did_update_time = true;
+        if (services_enabled) {
+            if (has_time && !did_update_time) {
+                LOG_LN("Setting PSU clock");
+                // Read time and convert to local timezone
+                time_t now;
+                tm tm;
+                time(&now);
+                localtime_r(&now, &tm);
+
+                riden_modbus->set_clock(tm);
+                did_update_time = true;
+            }
+
+            // //MDNS.update();
+            riden_scpi->loop();
+            modbus_bridge->loop();
+            rpc_bind_server->loop();
+            vxi_server->loop();
         }
-
-        // //MDNS.update();
-        riden_scpi->loop();
-        modbus_bridge->loop();
-        rpc_bind_server->loop();
-        vxi_server->loop();
     }
     http_server->loop();
     WifiManager.loop();

@@ -28,7 +28,9 @@ bool RidenModbusBridge::begin()
 
     LOG_LN("RidenModbusBridge initializing");
 
-    _modbus_tcp = new RidenModbusTCP();
+    if (_modbus_tcp == nullptr) {
+        _modbus_tcp = new RidenModbusTCP();
+    }
     _modbus_tcp->onRaw(::modbus_tcp_raw_callback);
     _modbus_tcp->server();
 
@@ -41,6 +43,34 @@ bool RidenModbusBridge::begin()
     return true;
 }
 
+void RidenModbusBridge::end()
+{
+    if (_modbus_tcp != nullptr) {
+        _modbus_tcp->end();
+    }
+    if (one_and_only == this) {
+        one_and_only = nullptr;
+    }
+    initialized = false;
+}
+
+void RidenModbusTCP::end()
+{
+    dropTransactions();
+    if (tcpserver != nullptr) {
+        tcpserver->stop();
+        delete tcpserver;
+        tcpserver = nullptr;
+    }
+    for (uint8_t index = 0; index < MODBUSIP_MAX_CLIENTS; ++index) {
+        if (tcpclient[index] != nullptr) {
+            tcpclient[index]->stop();
+        }
+    }
+    cleanupConnections();
+    cleanupTransactions();
+}
+
 void RidenModbusBridge::advertiseMDNS()
 {
     MDNS.addService("modbus", "tcp", MODBUSTCP_PORT);
@@ -49,6 +79,9 @@ void RidenModbusBridge::advertiseMDNS()
 
 bool RidenModbusBridge::loop()
 {
+    if (!initialized || _modbus_tcp == nullptr) {
+        return false;
+    }
     _modbus_tcp->task();
     return true;
 }
@@ -60,11 +93,17 @@ uint16_t RidenModbusBridge::port()
 
 std::list<IPAddress> RidenModbusBridge::get_connected_clients()
 {
+    if (_modbus_tcp == nullptr) {
+        return {};
+    }
     return _modbus_tcp->get_connected_clients();
 }
 
 void RidenModbusBridge::disconnect_client(const IPAddress &ip)
 {
+    if (_modbus_tcp == nullptr) {
+        return;
+    }
     LOG_LN("RidenModbusBridge::disconnect_client");
     _modbus_tcp->disconnect_client(ip);
 }
@@ -137,11 +176,17 @@ Modbus::ResultCode RidenModbusBridge::modbus_rtu_raw_callback(uint8_t *data, uin
 
 Modbus::ResultCode modbus_tcp_raw_callback(uint8_t *data, uint8_t len, void *custom_data)
 {
+    if (one_and_only == nullptr) {
+        return Modbus::EX_GENERAL_FAILURE;
+    }
     return one_and_only->modbus_tcp_raw_callback(data, len, custom_data);
 }
 
 Modbus::ResultCode modbus_rtu_raw_callback(uint8_t *data, uint8_t len, void *custom)
 {
+    if (one_and_only == nullptr) {
+        return Modbus::EX_GENERAL_FAILURE;
+    }
     return one_and_only->modbus_rtu_raw_callback(data, len, custom);
 }
 

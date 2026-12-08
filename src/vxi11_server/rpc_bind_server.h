@@ -42,8 +42,7 @@ class RPC_Bind_Server
     */
     ~RPC_Bind_Server()
     {
-        udp.stop();
-        tcp.stop();
+        end();
     };
 
     /*!
@@ -51,6 +50,7 @@ class RPC_Bind_Server
               the TCP and UDP servers.
     */
     void begin();
+    void end();
 
     /*!
       @brief  Call this at least once per main loop to
@@ -64,5 +64,6 @@ class RPC_Bind_Server
     VXI_Server* vxi_server; ///< Reference to the VXI_Server
     WiFiUDP udp;            ///< UDP server
     WiFiServer_ext tcp;     ///< TCP server
+    bool initialized = false;
 };
 

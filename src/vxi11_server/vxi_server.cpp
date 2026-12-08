@@ -58,11 +58,24 @@ void VXI_Server::begin(bool bNext)
             of its range.  */
 
         vxi_port++;
+    } else if (initialized) {
+        return;
     }
 
     _tcp_server.begin(vxi_port);
+    initialized = true;
 
     LOG_F("Listening for VXI commands on TCP port %lu\n", (uint32_t)vxi_port);
+}
+
+void VXI_Server::end()
+{
+    if (_client) {
+        _scpi_handler->release_control();
+    }
+    _client.stop();
+    _tcp_server.stop();
+    initialized = false;
 }
 
 void VXI_Server::advertiseMDNS()
@@ -79,6 +92,10 @@ void VXI_Server::advertiseMDNS()
 
 void VXI_Server::loop()
 {
+    if (!initialized) {
+        return;
+    }
+
     if (_client) // if a connection has been established on port
     {
         bool bClose = false;

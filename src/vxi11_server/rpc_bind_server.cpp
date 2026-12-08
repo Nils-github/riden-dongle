@@ -10,6 +10,10 @@
 
 void RPC_Bind_Server::begin()
 {
+    if (initialized) {
+        return;
+    }
+
     /*
       Initialize the UDP and TCP servers to listen on
       the BIND_PORT port.
@@ -17,8 +21,16 @@ void RPC_Bind_Server::begin()
 
     udp.begin(rpc::BIND_PORT);
     tcp.begin(rpc::BIND_PORT);
+    initialized = true;
 
     LOG_F("Listening for RPC_BIND requests on UDP and TCP port %d\n", rpc::BIND_PORT);
+}
+
+void RPC_Bind_Server::end()
+{
+    udp.stop();
+    tcp.stop();
+    initialized = false;
 }
 
 /*!
@@ -33,6 +45,10 @@ void RPC_Bind_Server::begin()
 */
 void RPC_Bind_Server::loop()
 {
+    if (!initialized) {
+        return;
+    }
+
     /*  What to do if the vxi_server is busy?
 
         There is no "out of resources" error code return from the
