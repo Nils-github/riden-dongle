@@ -284,6 +284,46 @@ void RidenStatusClass::begin(AsyncWebServer *server, RidenModbus *modbus, const 
         request->send(response);
     });
 
+    _server->on("/sd/delete", HTTP_POST, [this](AsyncWebServerRequest *request) {
+        const GraphState state = _getGraphState();
+        if (!state.sdAvailable) {
+            request->send(409, "application/json", "{\"error\":\"MicroSD card not found.\"}");
+            return;
+        }
+
+        const AsyncWebParameter* parameter = request->getParam("file", true);
+        if (!parameter || !isSdLogFilename(parameter->value())) {
+            request->send(400, "application/json", "{\"error\":\"Invalid log file name.\"}");
+            return;
+        }
+
+        const String filename = parameter->value();
+        const String path = "/" + filename;
+        SdAccessGuard lock(_sdAccessMutex, pdMS_TO_TICKS(1000));
+        if (!lock) {
+            request->send(503, "application/json", "{\"error\":\"MicroSD card is busy.\"}");
+            return;
+        }
+        if (SD.cardType() == CARD_NONE) {
+            request->send(409, "application/json", "{\"error\":\"MicroSD card not found.\"}");
+            return;
+        }
+        if (path == _activeSdLogPath) {
+            request->send(409, "application/json", "{\"error\":\"Stop SD logging before deleting the active log.\"}");
+            return;
+        }
+        if (!SD.exists(path)) {
+            request->send(404, "application/json", "{\"error\":\"Log file not found.\"}");
+            return;
+        }
+        if (!SD.remove(path)) {
+            request->send(500, "application/json", "{\"error\":\"Unable to delete the log file.\"}");
+            return;
+        }
+
+        request->send(200, "application/json", "{\"deleted\":true}");
+    });
+
     _server->on("/graph/control", HTTP_POST, [this](AsyncWebServerRequest *request) {
         const AsyncWebParameter *parameter = request->getParam("running", true);
         if (!parameter || (parameter->value() != "true" && parameter->value() != "false")) {

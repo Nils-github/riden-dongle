@@ -1005,6 +1005,7 @@
     <p id="sdFilesMessage" role="status" aria-live="polite"></p>
     <div class="sd-files-dialog-actions">
       <button id="sdDownloadSelectedButton" type="button" disabled>Download Selected</button>
+      <button id="sdDeleteSelectedButton" type="button" disabled>Delete</button>
       <button id="sdFilesCancelButton" type="button">Cancel</button>
     </div>
   </dialog>
@@ -1081,7 +1082,9 @@
       const sdFileSelect = document.getElementById('sdFileSelect');
       const sdFilesMessage = document.getElementById('sdFilesMessage');
       const sdDownloadSelectedButton = document.getElementById('sdDownloadSelectedButton');
+      const sdDeleteSelectedButton = document.getElementById('sdDeleteSelectedButton');
       const sdFilesCancelButton = document.getElementById('sdFilesCancelButton');
+      let sdActiveLogPresent = false;
       graphToggleButton.disabled = true;
       sdLoggingToggleButton.disabled = true;
 
@@ -1142,6 +1145,8 @@
         sdFileSelect.replaceChildren();
         sdFileSelect.disabled = true;
         sdDownloadSelectedButton.disabled = true;
+        sdDeleteSelectedButton.disabled = true;
+        sdActiveLogPresent = false;
         sdFilesMessage.textContent = 'Loading files...';
 
         try {
@@ -1150,6 +1155,7 @@
           if (!response.ok) {
             throw new Error(result.error || `HTTP ${response.status}: ${response.statusText}`);
           }
+          sdActiveLogPresent = Boolean(result.active);
           if (!Array.isArray(result.files) || result.files.length === 0) {
             sdFilesMessage.textContent = result.active
               ? 'Stop SD logging to download the current log.'
@@ -1176,11 +1182,47 @@
 
       sdFileSelect.addEventListener('change', () => {
         sdDownloadSelectedButton.disabled = !sdFileSelect.value;
+        sdDeleteSelectedButton.disabled = !sdFileSelect.value;
       });
 
       sdDownloadSelectedButton.addEventListener('click', () => {
         if (!sdFileSelect.value) return;
         window.location.href = `/sd/download?file=${encodeURIComponent(sdFileSelect.value)}`;
+      });
+
+      sdDeleteSelectedButton.addEventListener('click', async () => {
+        const filename = sdFileSelect.value;
+        if (!filename || !window.confirm(`Delete ${filename} from the SD card? This cannot be undone.`)) return;
+
+        sdDownloadSelectedButton.disabled = true;
+        sdDeleteSelectedButton.disabled = true;
+        try {
+          const response = await fetch('/sd/delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams({ file: filename })
+          });
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok) {
+            throw new Error(result.error || `HTTP ${response.status}: ${response.statusText}`);
+          }
+
+          sdFileSelect.selectedOptions[0]?.remove();
+          sdFileSelect.selectedIndex = -1;
+          if (sdFileSelect.options.length === 0) {
+            sdFileSelect.disabled = true;
+            sdFilesMessage.textContent = sdActiveLogPresent
+              ? 'Stop SD logging to download the current log.'
+              : 'No log files found on the SD card.';
+          } else {
+            sdFilesMessage.textContent = 'File deleted. Select another file.';
+          }
+        } catch (error) {
+          console.error('Unable to delete SD log file:', error);
+          sdFilesMessage.textContent = error.message || 'Unable to delete SD log file.';
+          sdDownloadSelectedButton.disabled = !sdFileSelect.value;
+          sdDeleteSelectedButton.disabled = !sdFileSelect.value;
+        }
       });
 
       sdFilesCancelButton.addEventListener('click', () => {
