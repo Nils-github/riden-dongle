@@ -131,6 +131,10 @@ bool RidenHttpServer::begin()
     WebSerial.begin(_server);
     ElegantOTA.begin(_server);
     RidenStatus.begin(_server, _modbus, "/control");
+    bool savedNetworkControl;
+    if (RidenStatus.loadControlMode(savedNetworkControl)) {
+        _modbus->requestNetworkControl(savedNetworkControl);
+    }
 
     _server->on("/info", HTTP_GET, [this](AsyncWebServerRequest *request)
                 { this->handle_info_get(request); });
@@ -476,7 +480,13 @@ void RidenHttpServer::handle_control_mode_post(AsyncWebServerRequest *request)
         return;
     }
 
-    _modbus->requestNetworkControl(mode == "NC");
+    const bool networkControl = mode == "NC";
+    if (!RidenStatus.saveControlMode(networkControl)) {
+        request->send(503, "text/plain", "Unable to save control mode to MicroSD card.");
+        return;
+    }
+
+    _modbus->requestNetworkControl(networkControl);
     if (mode == "NC" && !RidenStatus.queueRefreshPresets()) {
         request->send(503, "text/plain", "Command queue full");
         return;

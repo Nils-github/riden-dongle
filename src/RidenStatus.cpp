@@ -21,6 +21,7 @@ constexpr uint8_t SD_MOSI_PIN = 32;
 constexpr uint8_t SD_SCLK_PIN = 15;
 constexpr uint8_t SD_CS_PIN = 14;
 constexpr uint32_t SD_SPI_FREQUENCY = 4000000;
+constexpr char CONTROL_MODE_FILE[] = "/.controlmode";
 
 class SdAccessGuard
 {
@@ -824,6 +825,50 @@ void RidenStatusClass::_initializeSdCard()
     } else {
         log_printf("MicroSD card mounted\n");
     }
+}
+
+bool RidenStatusClass::loadControlMode(bool& networkControl)
+{
+    SdAccessGuard lock(_sdAccessMutex, pdMS_TO_TICKS(1000));
+    if (!lock || SD.cardType() == CARD_NONE || !SD.exists(CONTROL_MODE_FILE)) {
+        return false;
+    }
+
+    File file = SD.open(CONTROL_MODE_FILE, FILE_READ);
+    if (!file) {
+        return false;
+    }
+
+    char mode[3]{};
+    const size_t bytesRead = file.readBytes(mode, sizeof(mode));
+    file.close();
+    if (bytesRead != 2 || (mode[0] != 'L' && mode[0] != 'N') || mode[1] != 'C') {
+        log_printf("Invalid control mode file on MicroSD card\n");
+        return false;
+    }
+
+    networkControl = mode[0] == 'N';
+    return true;
+}
+
+bool RidenStatusClass::saveControlMode(bool networkControl)
+{
+    SdAccessGuard lock(_sdAccessMutex, pdMS_TO_TICKS(1000));
+    if (!lock || SD.cardType() == CARD_NONE) {
+        return false;
+    }
+
+    File file = SD.open(CONTROL_MODE_FILE, FILE_WRITE);
+    if (!file) {
+        return false;
+    }
+
+    const char* mode = networkControl ? "NC" : "LC";
+    const bool written = file.write(reinterpret_cast<const uint8_t*>(mode), 2) == 2;
+    file.flush();
+    const bool success = written && !file.getWriteError();
+    file.close();
+    return success;
 }
 
 void RidenStatusClass::_checkSdCardStatus()

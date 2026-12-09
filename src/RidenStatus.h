@@ -33,6 +33,8 @@ class RidenStatusClass
     bool queueLoadPreset(uint8_t presetIndex);
     bool queueStorePreset(uint8_t presetIndex);
     bool queueRefreshPresets();
+    bool loadControlMode(bool& networkControl);
+    bool saveControlMode(bool networkControl);
     void loop();
 
   private:

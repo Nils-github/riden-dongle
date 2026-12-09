@@ -187,7 +187,7 @@ static const char HTML_INFO_HEADER[] PROGMEM =
     "      box-shadow: 0 0 10px rgba(255, 69, 0, 0.2);\n"
     "    }\n"
     "    .box h2 { margin: 0 0 12px; color: #ff4500; text-align: center; }\n"
-    "    .box h2.network-config { margin-top: 60px; }\n"
+    "    .box h2.network-config { margin-top: 100px; }\n"
     "    .box a { color: #ff4500; }\n"
     "    .box table { width: 100%; border-collapse: collapse; }\n"
     "    table.info th { width: 50%; padding: 8px 10px 8px 0; color: #fff; text-align: right; white-space: nowrap; }\n"
