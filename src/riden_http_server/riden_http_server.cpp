@@ -21,6 +21,8 @@
 #include <cstdlib>
 #include <list>
 #include <pgmspace.h>
+#include <sys/time.h>
+#include <time.h>
 
 using namespace RidenDongle;
 
@@ -164,6 +166,39 @@ bool RidenHttpServer::begin()
                 { this->handle_control_mode_get(request); });
     _server->on("/controlmode", HTTP_POST, [this](AsyncWebServerRequest *request)
                 { this->handle_control_mode_post(request); });
+    _server->on("/clock", HTTP_POST, [](AsyncWebServerRequest *request) {
+        if (!request->hasArg("epoch_ms")) {
+            request->send(400, "text/plain", "Missing browser time.");
+            return;
+        }
+
+        const String input = request->arg("epoch_ms");
+        const char *start = input.c_str();
+        char *end = nullptr;
+        const unsigned long long epochMilliseconds = std::strtoull(start, &end, 10);
+        if (start == end || *end != '\0' ||
+            epochMilliseconds < 946684800000ULL ||
+            epochMilliseconds > 4102444800000ULL) {
+            request->send(400, "text/plain", "Invalid browser time.");
+            return;
+        }
+
+        timeval browserTime{};
+        browserTime.tv_sec = static_cast<time_t>(epochMilliseconds / 1000);
+        browserTime.tv_usec = static_cast<suseconds_t>((epochMilliseconds % 1000) * 1000);
+        const String timezone = riden_config.get_timezone_spec();
+        if (setenv("TZ", timezone.isEmpty() ? "UTC0" : timezone.c_str(), 1) != 0) {
+            request->send(500, "text/plain", "Unable to set device timezone.");
+            return;
+        }
+        tzset();
+        if (settimeofday(&browserTime, nullptr) != 0) {
+            request->send(500, "text/plain", "Unable to set device time.");
+            return;
+        }
+
+        request->send(200, "text/plain", "Clock synchronized.");
+    });
 
     _server->on("/disconnect_client/", HTTP_POST, [this](AsyncWebServerRequest *request)
                 { this->handle_disconnect_client_post(request); });

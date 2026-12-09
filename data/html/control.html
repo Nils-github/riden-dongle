@@ -1015,6 +1015,14 @@
     document.addEventListener('DOMContentLoaded', function () {
       const controlModeButton = document.getElementById('controlModeBtn');
       let currentControlMode = null;
+      const browserClockSync = fetch('/clock', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ epoch_ms: String(Date.now()) })
+      }).then(response => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+      });
+      browserClockSync.catch(error => console.error('Unable to synchronize device clock:', error));
 
       fetch('/controlmode')
         .then(response => {
@@ -1131,6 +1139,7 @@
       sdLoggingToggleButton.addEventListener('click', async () => {
         sdLoggingToggleButton.disabled = true;
         try {
+          if (!sdLoggingEnabled) await browserClockSync;
           await sendGraphControl('/graph/logging', 'enabled', !sdLoggingEnabled);
         } catch (error) {
           console.error('Unable to change SD logging state:', error);

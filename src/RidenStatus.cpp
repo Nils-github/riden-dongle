@@ -9,6 +9,8 @@
 #include <cmath>
 #include <cstdio>
 #include <memory>
+#include <sys/time.h>
+#include <time.h>
 
 using namespace RidenDongle;
 
@@ -927,7 +929,7 @@ bool RidenStatusClass::_openSdLogFile()
         }
         snprintf(_activeSdLogPath, sizeof(_activeSdLogPath), "%s", path);
 
-        static constexpr char header[] = "elapsed_ms,voltage_set,voltage_out,current_set,current_out\r\n";
+        static constexpr char header[] = "elapsed_ms,timestamp_local,voltage_set,voltage_out,current_set,current_out\r\n";
         if (_sdLogFile.write(reinterpret_cast<const uint8_t*>(header), sizeof(header) - 1) != sizeof(header) - 1) {
             _failSdLogging(_currentSdError());
             return false;
@@ -955,10 +957,35 @@ void RidenStatusClass::_writeSdLogSample()
         return;
     }
 
+    char timestamp[30] = "";
+    timeval currentTime{};
+    if (gettimeofday(&currentTime, nullptr) == 0 && currentTime.tv_sec >= 946684800) {
+        struct tm localTime{};
+        char dateTime[20]{};
+        char offset[6];
+        char timezone[7] = "Z";
+        if (localtime_r(&currentTime.tv_sec, &localTime) &&
+            strftime(dateTime, sizeof(dateTime), "%Y-%m-%dT%H:%M:%S", &localTime) == 19 &&
+            strftime(offset, sizeof(offset), "%z", &localTime) == 5) {
+            timezone[0] = offset[0];
+            timezone[1] = offset[1];
+            timezone[2] = offset[2];
+            timezone[3] = ':';
+            timezone[4] = offset[3];
+            timezone[5] = offset[4];
+            timezone[6] = '\0';
+        }
+        if (dateTime[0] != '\0') {
+            const unsigned milliseconds = static_cast<unsigned>(currentTime.tv_usec / 1000) % 1000;
+            snprintf(timestamp, sizeof(timestamp), "%s.%03u%s", dateTime, milliseconds, timezone);
+        }
+    }
+
     char row[128];
     const int rowLength = snprintf(
-        row, sizeof(row), "%lu,%.3f,%.3f,%.3f,%.3f\r\n",
+        row, sizeof(row), "%lu,%s,%.3f,%.3f,%.3f,%.3f\r\n",
         static_cast<unsigned long>(millis() - _logStartMillis),
+        timestamp,
         values.voltage_set, values.voltage_out, values.current_set, values.current_out);
     if (rowLength <= 0 || static_cast<size_t>(rowLength) >= sizeof(row) ||
         _sdLogFile.write(reinterpret_cast<const uint8_t*>(row), static_cast<size_t>(rowLength)) != static_cast<size_t>(rowLength)) {
