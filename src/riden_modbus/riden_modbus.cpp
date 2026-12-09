@@ -23,6 +23,34 @@ HardwareSerial SerialRuideng = HardwareSerial(2);
 
 using namespace RidenDongle;
 
+namespace
+{
+class ModbusTransactionLock
+{
+  public:
+    ModbusTransactionLock(SemaphoreHandle_t mutex, TickType_t waitTicks)
+        : _mutex(mutex), _locked(_mutex != nullptr && xSemaphoreTake(_mutex, waitTicks) == pdTRUE)
+    {
+    }
+
+    ~ModbusTransactionLock()
+    {
+        if (_locked) {
+            xSemaphoreGive(_mutex);
+        }
+    }
+
+    explicit operator bool() const
+    {
+        return _locked;
+    }
+
+  private:
+    SemaphoreHandle_t _mutex;
+    bool _locked;
+};
+}
+
 bool RidenModbus::begin()
 {
 #ifdef MOCK_RIDEN
@@ -37,6 +65,14 @@ bool RidenModbus::begin()
 
     if (initialized) {
         return true;
+    }
+
+    if (_transactionMutex == nullptr) {
+        _transactionMutex = xSemaphoreCreateMutex();
+        if (_transactionMutex == nullptr) {
+            LOG_LN("Failed creating Modbus transaction mutex");
+            return false;
+        }
     }
 
     LOG_LN("RuidengModbus initializing");
@@ -135,7 +171,10 @@ bool RidenModbus::loop()
         return false;
     }
 
-    modbus.task();
+    ModbusTransactionLock lock(_transactionMutex, 0);
+    if (lock) {
+        modbus.task();
+    }
     return true;
 #endif
 }
@@ -746,6 +785,11 @@ bool RidenModbus::read_holding_registers(const uint16_t offset, uint16_t *value,
     memset(value, 0, numregs * sizeof(uint16_t));
     return true;
 #else
+    ModbusTransactionLock lock(_transactionMutex, pdMS_TO_TICKS(timeout));
+    if (!lock) {
+        LOG_LN("Timed out waiting for Modbus transaction lock");
+        return false;
+    }
     if (!wait_for_inactive()) {
         return false;
     }
@@ -763,6 +807,11 @@ bool RidenModbus::write_holding_register(const uint16_t offset, const uint16_t v
 #ifdef MOCK_RIDEN
     return true;
 #else  
+    ModbusTransactionLock lock(_transactionMutex, pdMS_TO_TICKS(timeout));
+    if (!lock) {
+        LOG_LN("Timed out waiting for Modbus transaction lock");
+        return false;
+    }
     if (!wait_for_inactive()) {
         return false;
     }
@@ -780,6 +829,11 @@ bool RidenModbus::write_holding_registers(const uint16_t offset, uint16_t *value
 #ifdef MOCK_RIDEN
     return true;
 #else
+    ModbusTransactionLock lock(_transactionMutex, pdMS_TO_TICKS(timeout));
+    if (!lock) {
+        LOG_LN("Timed out waiting for Modbus transaction lock");
+        return false;
+    }
     if (!wait_for_inactive()) {
         return false;
     }

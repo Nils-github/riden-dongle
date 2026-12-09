@@ -62,8 +62,8 @@ class RidenHttpServer
     void send_info_row(AsyncResponseStream *response, const String key, const String value);
     void send_client_row(AsyncResponseStream *response, const IPAddress &ip, const String protocol);
 
-    const char *get_firmware_version();
-    const char *get_serial_number();
+    String get_firmware_version();
+    String get_serial_number();
 
     bool _readWiFiCredentials(String &ssid, String &password);
     void _startAPMode();

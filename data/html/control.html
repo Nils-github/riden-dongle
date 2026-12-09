@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Riden Controller - PSU Control</title>
+  <title>Riden Controller - Control</title>
   <script src="/static/chart.min.js"></script>
   <script src="/static/chartjs-adapter-date-fns.min.js"></script>
   <script src="/static/chartjs-plugin-streaming.min.js"></script>
@@ -812,11 +812,66 @@
       background-size: 100% 100%;
       opacity: 0.6;
     }
+
+    .site-brand {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 10px 0;
+    }
+    .site-brand img { display: block; width: auto; height: auto; max-width: 100%; }
+    .site-brand h1 { margin: 0; color: #ff4500; font-size: 2em; text-align: center; }
+    .site-nav {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 10px;
+      background: #000;
+    }
+    .site-nav a,
+    .site-nav summary { display: block; padding: 5px 10px; color: #ff4500; text-decoration: none; }
+    .site-nav a:link,
+    .site-nav a:visited { color:#ff4500; }
+    .site-nav a:hover,
+    .site-nav summary:hover { background: #ff4500; color: #fff; }
+    .site-nav summary { cursor: pointer; list-style: none; }
+    .site-nav summary::-webkit-details-marker { display: none; }
+    .site-settings { position: relative; }
+    .site-settings .submenu {
+      display: none;
+      position: absolute;
+      top: 100%;
+      left: 0;
+      min-width: 150px;
+      z-index: 1000;
+      background: #000;
+      border: 1px solid #ff4500;
+    }
+    .site-settings .submenu a { padding: 5px 15px; }
+    .site-settings[open] .submenu { display: block; }
   </style>
 </head>
 
 <body>
-  <h1>PSU Control</h1>
+  <header class="site-brand">
+    <img src="/static/logo_50.png" alt="">
+    <h1>Riden Controller</h1>
+  </header>
+  <nav class="site-nav" aria-label="Main navigation">
+    <a href="/">Home</a>
+    <a href="/info">Info</a>
+    <a href="/update">Update Firmware</a>
+    <a href="/webserial">Web Serial Console</a>
+    <details class="site-settings" onmouseleave="this.open = false">
+      <summary>Settings</summary>
+      <div class="submenu">
+        <a href="/wifi">Wifi</a>
+        <a href="/config">Timezone / UART</a>
+      </div>
+    </details>
+  </nav>
   <button id="resetLayoutBtn" style="margin-bottom: 10px;">Reset Layout</button>
   <div id="root">
     <div id="sensorChartContainer" class="control-panel draggable resizable">

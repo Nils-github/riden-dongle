@@ -8,6 +8,7 @@
 
 #include <ModbusRTU.h>
 #include <WString.h>
+#include <freertos/semphr.h>
 #include <stdint.h>
 #include <time.h>
 
@@ -285,6 +286,7 @@ class RidenModbus
 
   private:
     ModbusRTU modbus;
+    SemaphoreHandle_t _transactionMutex = nullptr;
     unsigned long timeout = 500; // milliseconds
     bool initialized = false;
     volatile bool networkControlRequested_ = true;

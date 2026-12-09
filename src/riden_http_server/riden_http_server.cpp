@@ -140,7 +140,7 @@ bool RidenHttpServer::begin()
                 { this->handle_config_post(request); });
     _server->on("/config/", HTTP_POST, [this](AsyncWebServerRequest *request)
                 { this->handle_config_post(request); });
-    _server->on("/control/", HTTP_GET, [](AsyncWebServerRequest *request)
+    _server->on("/control", HTTP_GET, [](AsyncWebServerRequest *request)
                 { request->redirect("/control"); });
     _server->on("/set_i", HTTP_POST, [this](AsyncWebServerRequest *request)
                 { this->handle_set_i(request); });
@@ -278,17 +278,18 @@ uint16_t RidenHttpServer::port()
 void RidenHttpServer::handle_info_get(AsyncWebServerRequest *request)
 {
     AsyncResponseStream *response = request->beginResponseStream("text/html", HTTP_DETAILS_RESPONSE_BUFFER_SIZE);
-    response->print(HTML_HEADER);
+    response->print(HTML_INFO_HEADER);
 
     if (_modbus->is_connected()) {
         send_dongle_info(response);
-        send_power_supply_info(response);
         send_network_info(response);
+        send_power_supply_info(response);
         send_services(response);
         send_connected_clients(response);
     } else {        
         response->print(HTML_NO_CONNECTION_BODY);
     }
+    response->print("</main>");
     response->print(HTML_FOOTER);
     request->send(response);
 }
@@ -525,7 +526,6 @@ void RidenHttpServer::send_dongle_info(AsyncResponseStream *response)
     }
     response->print("                </tbody>");
     response->print("            </table>");
-    response->print("        </div>");
 }
 
 void RidenHttpServer::send_power_supply_info(AsyncResponseStream *response)
@@ -571,8 +571,7 @@ void RidenHttpServer::send_power_supply_settings(AsyncResponseStream *response, 
 
 void RidenHttpServer::send_network_info(AsyncResponseStream *response)
 {
-    response->print("        <div class='box'>");
-    response->print("            <h2>Network Configuration</h2>");
+    response->print("            <h2 class='network-config'>Network Configuration</h2>");
     response->print("            <table class='info'>");
     response->print("                <tbody>");
     const char *hostname = WifiManager.isEnabled() ? WiFi.getHostname() : "";
@@ -609,7 +608,7 @@ void RidenHttpServer::send_network_info(AsyncResponseStream *response)
 #endif
     response->print("                </tbody>");
     response->print("            </table>");
-    response->print("        </div>");    
+    response->print("        </div>");
 }
 
 void RidenHttpServer::send_services(AsyncResponseStream *response)
@@ -712,6 +711,8 @@ void RidenHttpServer::handle_modbus_qps(AsyncWebServerRequest *request)
 void RidenHttpServer::handle_lxi_identification(AsyncWebServerRequest *request)
 {
     String model = _modbus->get_type();
+    String serial_number = get_serial_number();
+    String firmware_version = get_firmware_version();
     String ip;
     String subnet_mask;
     String mac_address;
@@ -727,8 +728,8 @@ void RidenHttpServer::handle_lxi_identification(AsyncWebServerRequest *request)
     // The values to be substituted
     const char *values[] = {
         model.c_str(),
-        get_serial_number(),
-        get_firmware_version(),
+        serial_number.c_str(),
+        firmware_version.c_str(),
         hostname,
         ip.c_str(),
         subnet_mask.c_str(),
@@ -752,21 +753,26 @@ void RidenHttpServer::handle_lxi_identification(AsyncWebServerRequest *request)
     request->send(response);
 }
 
-const char *RidenHttpServer::get_firmware_version()
+String RidenHttpServer::get_firmware_version()
 {
-    static char firmware_version_string[10];
-
-    uint16_t firmware_version;
-    _modbus->get_firmware_version(firmware_version);
-    sprintf(firmware_version_string, "%u.%u", firmware_version / 100u, firmware_version % 100u);
+    uint16_t firmware_version = 0;
+    if (!_modbus->get_firmware_version(firmware_version)) {
+        return "Unavailable";
+    }
+    char firmware_version_string[8];
+    snprintf(firmware_version_string, sizeof(firmware_version_string), "%u.%02u",
+             firmware_version / 100u, firmware_version % 100u);
     return firmware_version_string;
 }
 
-const char *RidenHttpServer::get_serial_number()
+String RidenHttpServer::get_serial_number()
 {
-    static char serial_number_string[10];
-    uint32_t serial_number;
-    _modbus->get_serial_number(serial_number);
-    sprintf(serial_number_string, "%08lu", serial_number);
+    uint32_t serial_number = 0;
+    if (!_modbus->get_serial_number(serial_number)) {
+        return "Unavailable";
+    }
+    char serial_number_string[11];
+    snprintf(serial_number_string, sizeof(serial_number_string), "%08lu",
+             static_cast<unsigned long>(serial_number));
     return serial_number_string;
 }
