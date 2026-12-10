@@ -516,7 +516,7 @@
     }
 
     #presetsSection {
-      min-height: 640px;
+      min-height: 460px;
     }
 
     #presetTable th,
@@ -790,6 +790,35 @@
       max-height: none;
     }
 
+    .graph-output-stats {
+      display: grid;
+      gap: 6px;
+      padding: 8px 24px 10px 10px;
+      border-top: 1px solid #444;
+    }
+
+    .graph-output-stats-row {
+      display: grid;
+      grid-template-columns: minmax(100px, 1.3fr) repeat(4, minmax(0, 1fr));
+      align-items: center;
+      gap: 6px;
+      font-size: 0.85em;
+    }
+
+    .graph-output-stats-row strong {
+      color: #ff4500;
+    }
+
+    @media (max-width: 600px) {
+      .graph-output-stats-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .graph-output-stats-row strong {
+        grid-column: 1 / -1;
+      }
+    }
+
     canvas {
       max-width: 800px;
       max-height: 400px;
@@ -820,7 +849,7 @@
       margin: 10px 0;
     }
     .site-brand img { display: block; width: auto; height: auto; max-width: 200px; }
-    .site-brand h1 { margin: 0; color: #ff4500; font-size: 2em; text-align: center; }
+    .site-brand h1 { margin: 0; color: #ff4500; font-size: 2em; text-align: center; transform: translateY(10px); }
     .site-nav {
       display: flex;
       justify-content: center;
@@ -890,6 +919,22 @@
       </div>
       <div class="chart-canvas-wrapper">
         <canvas id="sensorChart"></canvas>
+      </div>
+      <div class="graph-output-stats" aria-label="Graph output statistics">
+        <div class="graph-output-stats-row">
+          <strong>Output Voltage</strong>
+          <span>Min: <span id="graphVoltageMin">-</span> V</span>
+          <span>Avg: <span id="graphVoltageAvg">-</span> V</span>
+          <span>Max: <span id="graphVoltageMax">-</span> V</span>
+          <span>Last: <span id="graphVoltageLast">-</span> V</span>
+        </div>
+        <div class="graph-output-stats-row">
+          <strong>Output Current</strong>
+          <span>Min: <span id="graphCurrentMin">-</span> A</span>
+          <span>Avg: <span id="graphCurrentAvg">-</span> A</span>
+          <span>Max: <span id="graphCurrentMax">-</span> A</span>
+          <span>Last: <span id="graphCurrentLast">-</span> A</span>
+        </div>
       </div>
       <div class="resize-handle"></div>
     </div>
@@ -1270,6 +1315,37 @@
         setRealtimeWindow(chart, xScale.max - xScale.min, (xScale.min + xScale.max) / 2);
       }
 
+      function updateGraphOutputStatistics(chart) {
+        const outputSeries = [
+          { points: chart.data.datasets[1].data, prefix: 'graphVoltage' },
+          { points: chart.data.datasets[3].data, prefix: 'graphCurrent' }
+        ];
+
+        outputSeries.forEach(({ points, prefix }) => {
+          let min = Infinity;
+          let max = -Infinity;
+          let sum = 0;
+          let count = 0;
+          let last = NaN;
+
+          points.forEach(point => {
+            const value = Number(point.y);
+            if (!Number.isFinite(value)) return;
+            min = Math.min(min, value);
+            max = Math.max(max, value);
+            sum += value;
+            last = value;
+            count++;
+          });
+
+          const format = value => count ? value.toFixed(2) : '-';
+          document.getElementById(`${prefix}Min`).textContent = format(min);
+          document.getElementById(`${prefix}Avg`).textContent = format(sum / count);
+          document.getElementById(`${prefix}Max`).textContent = format(max);
+          document.getElementById(`${prefix}Last`).textContent = format(last);
+        });
+      }
+
       try {
         const ctx = document.getElementById('sensorChart').getContext('2d');
         // The realtime scale ignores min/max, so set its window before zoom updates the chart.
@@ -1377,6 +1453,7 @@
                       dataset.data.push({ x: now, y: value });
                     }
                   });
+                  updateGraphOutputStatistics(chart);
                 }
               },
               title: {
@@ -1718,13 +1795,13 @@
       const GRID_SIZE = 10;
       const defaultLayout = {
         "sensorChartContainer": {
-          "x": -740, "y": 10, "width": 450, "height": 460
+          "x": -750, "y": 10, "width": 460, "height": 640
         },
         "batteryChargeContainer": {
-          "x": -740, "y": 480, "width": 450, "height": 170
+          "x": 270, "y": 480, "width": 380, "height": 170
         },
         "presetsSection": {
-          "x": 270, "y": 10, "width": 340, "height": 640
+          "x": 270, "y": 10, "width": 380, "height": 460
         },
         "controlModeContainer": {
           "x": -280, "y": 10, "width": 540, "height": 640
