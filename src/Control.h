@@ -1,5 +1,5 @@
-#ifndef RidenStatus_h
-#define RidenStatus_h
+#ifndef Control_h
+#define Control_h
 
 #include "Arduino.h"
 #include "stdlib_noniso.h"
@@ -15,7 +15,7 @@
 // typedef std::function<void(const String& msg)> WSLStringMessageHandler;
 namespace RidenDongle
 {
-class RidenStatusClass
+class ControlClass
 {
   public:
     void begin(AsyncWebServer *server, RidenModbus *modbus, const char *url = "/ridenstatus");
@@ -117,6 +117,6 @@ class RidenStatusClass
 
 } // namespace RidenDongle
 
-extern RidenDongle::RidenStatusClass RidenStatus;
+extern RidenDongle::ControlClass Control;
 
 #endif

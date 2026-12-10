@@ -8,7 +8,7 @@
 #include <LittleFS.h>
 #include <Logger.h>
 #include <NetworkUtils.h>
-#include <RidenStatus.h>
+#include <Control.h>
 #include <Ticker.h>
 #include <WebSerial.h>
 #include <WiFi.h>
@@ -238,7 +238,7 @@ bool StartServices()
         LOG_LN("RPC Bind server");
         rpc_bind_server->begin();
         LOG_LN("Status update worker");
-        RidenStatus.start();
+        Control.start();
         LOG_LN("Service initialization complete");
         // turn off led
         led_ticker.detach();
@@ -263,7 +263,7 @@ bool StartServices()
 static void StopServices()
 {
     services_enabled = false;
-    RidenStatus.end();
+    Control.end();
     rpc_bind_server->end();
     vxi_server->end();
     modbus_bridge->end();

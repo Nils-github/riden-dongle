@@ -1,4 +1,4 @@
-#include "RidenStatus.h"
+#include "Control.h"
 #include <assert.h>
 #include <LittleFS.h>
 #include <SD.h>
@@ -14,7 +14,7 @@
 
 using namespace RidenDongle;
 
-RidenStatusClass RidenStatus;
+ControlClass Control;
 
 namespace
 {
@@ -97,7 +97,7 @@ static String jsonNumber(double value)
     return std::isfinite(value) ? String(value) : "null";
 }
 
-void RidenStatusClass::begin(AsyncWebServer *server, RidenModbus *modbus, const char *url)
+void ControlClass::begin(AsyncWebServer *server, RidenModbus *modbus, const char *url)
 {
     _server = server;
     _modbus = modbus;
@@ -372,13 +372,13 @@ void RidenStatusClass::begin(AsyncWebServer *server, RidenModbus *modbus, const 
     });
 }
 
-size_t RidenStatusClass::getConnectionCount()
+size_t ControlClass::getConnectionCount()
 {
     return _ws->count();
 }
 
 static unsigned long lasttime = 0;
-void RidenStatusClass::loop()
+void ControlClass::loop()
 {
     Command command;
     if (dequeueCommand(command))
@@ -425,32 +425,32 @@ void RidenStatusClass::loop()
     }
 }
 
-bool RidenStatusClass::queueSetVoltage(double voltage)
+bool ControlClass::queueSetVoltage(double voltage)
 {
     return enqueueCommand(CommandType::SetVoltage, voltage);
 }
 
-bool RidenStatusClass::queueSetCurrent(double current)
+bool ControlClass::queueSetCurrent(double current)
 {
     return enqueueCommand(CommandType::SetCurrent, current);
 }
 
-bool RidenStatusClass::queueSetM0Ovp(double voltage)
+bool ControlClass::queueSetM0Ovp(double voltage)
 {
     return enqueueCommand(CommandType::SetM0Ovp, voltage);
 }
 
-bool RidenStatusClass::queueSetM0Ocp(double current)
+bool ControlClass::queueSetM0Ocp(double current)
 {
     return enqueueCommand(CommandType::SetM0Ocp, current);
 }
 
-bool RidenStatusClass::queueToggleOutput()
+bool ControlClass::queueToggleOutput()
 {
     return enqueueCommand(CommandType::ToggleOutput);
 }
 
-bool RidenStatusClass::queueLoadPreset(uint8_t presetIndex)
+bool ControlClass::queueLoadPreset(uint8_t presetIndex)
 {
     if (presetIndex < 1 || presetIndex > NUMBER_OF_PRESETS) {
         return false;
@@ -458,7 +458,7 @@ bool RidenStatusClass::queueLoadPreset(uint8_t presetIndex)
     return enqueueCommand(CommandType::LoadPreset, presetIndex);
 }
 
-bool RidenStatusClass::queueStorePreset(uint8_t presetIndex)
+bool ControlClass::queueStorePreset(uint8_t presetIndex)
 {
     if (presetIndex < 1 || presetIndex > NUMBER_OF_PRESETS) {
         return false;
@@ -466,12 +466,12 @@ bool RidenStatusClass::queueStorePreset(uint8_t presetIndex)
     return enqueueCommand(CommandType::StorePreset, presetIndex);
 }
 
-bool RidenStatusClass::queueRefreshPresets()
+bool ControlClass::queueRefreshPresets()
 {
     return enqueueCommand(CommandType::RefreshPresets);
 }
 
-bool RidenStatusClass::enqueueCommand(CommandType type, double value)
+bool ControlClass::enqueueCommand(CommandType type, double value)
 {
     portENTER_CRITICAL(&_commandMux);
     if (_commandCount == COMMAND_QUEUE_CAPACITY) {
@@ -486,7 +486,7 @@ bool RidenStatusClass::enqueueCommand(CommandType type, double value)
     return true;
 }
 
-bool RidenStatusClass::dequeueCommand(Command& command)
+bool ControlClass::dequeueCommand(Command& command)
 {
     portENTER_CRITICAL(&_commandMux);
     if (_commandCount == 0) {
@@ -501,7 +501,7 @@ bool RidenStatusClass::dequeueCommand(Command& command)
     return true;
 }
 
-void RidenStatusClass::processCommand(const Command& command)
+void ControlClass::processCommand(const Command& command)
 {
     bool success = false;
     switch (command.type) {
@@ -613,7 +613,7 @@ void RidenStatusClass::processCommand(const Command& command)
 // Serializes all values from the provided AllValues struct into a JSON string for WebSocket transmission.
 // Input: const RidenDongle::AllValues& v - the structure containing all status values.
 // Output: String - a JSON representation of all values.
-String RidenStatusClass::_serializeAllValues(const RidenDongle::AllValues& v) {
+String ControlClass::_serializeAllValues(const RidenDongle::AllValues& v) {
     String json = "{";
     const GraphState state = _getGraphState();
 
@@ -679,14 +679,14 @@ String RidenStatusClass::_serializeAllValues(const RidenDongle::AllValues& v) {
 }
 
 
-void RidenStatusClass::sendStatus()
+void ControlClass::sendStatus()
 {
     RidenDongle::AllValues values;
     if (getAllValues(values))
         _ws->textAll(_serializeAllValues(values));
 }
 
-bool RidenStatusClass::updateStatus(bool full)
+bool ControlClass::updateStatus(bool full)
 {
     RidenDongle::AllValues values;
     portENTER_CRITICAL(&_statusMux);
@@ -704,7 +704,7 @@ bool RidenStatusClass::updateStatus(bool full)
     return true;
 }
 
-bool RidenStatusClass::getAllValues(RidenDongle::AllValues& values)
+bool ControlClass::getAllValues(RidenDongle::AllValues& values)
 {
     portENTER_CRITICAL(&_statusMux);
     values = _allValues;
@@ -713,7 +713,7 @@ bool RidenStatusClass::getAllValues(RidenDongle::AllValues& values)
     return hasValues;
 }
 
-void RidenStatusClass::end()
+void ControlClass::end()
 {
     portENTER_CRITICAL(&_graphMux);
     _started = false;
@@ -721,7 +721,7 @@ void RidenStatusClass::end()
     portEXIT_CRITICAL(&_graphMux);
 }
 
-void RidenStatusClass::start()
+void ControlClass::start()
 {
     portENTER_CRITICAL(&_graphMux);
     _started = true;
@@ -730,14 +730,14 @@ void RidenStatusClass::start()
     updateStatus(true);
 }
 
-void RidenStatusClass::_setGraphRunning(bool running)
+void ControlClass::_setGraphRunning(bool running)
 {
     portENTER_CRITICAL(&_graphMux);
     _graphRunning = running;
     portEXIT_CRITICAL(&_graphMux);
 }
 
-void RidenStatusClass::_setSdLoggingEnabled(bool enabled)
+void ControlClass::_setSdLoggingEnabled(bool enabled)
 {
     portENTER_CRITICAL(&_graphMux);
     _sdLoggingEnabled = enabled;
@@ -745,7 +745,7 @@ void RidenStatusClass::_setSdLoggingEnabled(bool enabled)
     portEXIT_CRITICAL(&_graphMux);
 }
 
-RidenStatusClass::GraphState RidenStatusClass::_getGraphState()
+ControlClass::GraphState ControlClass::_getGraphState()
 {
     GraphState state;
     portENTER_CRITICAL(&_graphMux);
@@ -759,7 +759,7 @@ RidenStatusClass::GraphState RidenStatusClass::_getGraphState()
     return state;
 }
 
-String RidenStatusClass::_graphStatusJson()
+String ControlClass::_graphStatusJson()
 {
     const GraphState state = _getGraphState();
 
@@ -777,7 +777,7 @@ String RidenStatusClass::_graphStatusJson()
     return json;
 }
 
-const char* RidenStatusClass::_sdLogErrorMessage(SdLogError error)
+const char* ControlClass::_sdLogErrorMessage(SdLogError error)
 {
     switch (error) {
     case SdLogError::MissingCard:
@@ -792,7 +792,7 @@ const char* RidenStatusClass::_sdLogErrorMessage(SdLogError error)
     }
 }
 
-RidenStatusClass::SdLogError RidenStatusClass::_currentSdError()
+ControlClass::SdLogError ControlClass::_currentSdError()
 {
     if (SD.cardType() == CARD_NONE) {
         return SdLogError::MissingCard;
@@ -804,7 +804,7 @@ RidenStatusClass::SdLogError RidenStatusClass::_currentSdError()
         : SdLogError::WriteFailed;
 }
 
-void RidenStatusClass::_initializeSdCard()
+void ControlClass::_initializeSdCard()
 {
     SPI.begin(SD_SCLK_PIN, SD_MISO_PIN, SD_MOSI_PIN, SD_CS_PIN);
     const bool mounted = SD.begin(SD_CS_PIN, SPI, SD_SPI_FREQUENCY);
@@ -829,7 +829,7 @@ void RidenStatusClass::_initializeSdCard()
     }
 }
 
-bool RidenStatusClass::loadControlMode(bool& networkControl)
+bool ControlClass::loadControlMode(bool& networkControl)
 {
     SdAccessGuard lock(_sdAccessMutex, pdMS_TO_TICKS(1000));
     if (!lock || SD.cardType() == CARD_NONE || !SD.exists(CONTROL_MODE_FILE)) {
@@ -853,7 +853,7 @@ bool RidenStatusClass::loadControlMode(bool& networkControl)
     return true;
 }
 
-bool RidenStatusClass::saveControlMode(bool networkControl)
+bool ControlClass::saveControlMode(bool networkControl)
 {
     SdAccessGuard lock(_sdAccessMutex, pdMS_TO_TICKS(1000));
     if (!lock || SD.cardType() == CARD_NONE) {
@@ -873,7 +873,7 @@ bool RidenStatusClass::saveControlMode(bool networkControl)
     return success;
 }
 
-void RidenStatusClass::_checkSdCardStatus()
+void ControlClass::_checkSdCardStatus()
 {
     if (millis() - _lastSdStatusCheck < 1000) {
         return;
@@ -898,7 +898,7 @@ void RidenStatusClass::_checkSdCardStatus()
     portEXIT_CRITICAL(&_graphMux);
 }
 
-bool RidenStatusClass::_openSdLogFile()
+bool ControlClass::_openSdLogFile()
 {
     const GraphState state = _getGraphState();
     if (!state.running || !state.loggingEnabled) {
@@ -950,7 +950,7 @@ bool RidenStatusClass::_openSdLogFile()
     return false;
 }
 
-void RidenStatusClass::_writeSdLogSample()
+void ControlClass::_writeSdLogSample()
 {
     RidenDongle::AllValues values;
     if (!getAllValues(values)) {
@@ -1009,7 +1009,7 @@ void RidenStatusClass::_writeSdLogSample()
     }
 }
 
-void RidenStatusClass::_closeSdLogFile()
+void ControlClass::_closeSdLogFile()
 {
     if (_sdLogFile) {
         _sdLogFile.flush();
@@ -1019,7 +1019,7 @@ void RidenStatusClass::_closeSdLogFile()
     _activeSdLogPath[0] = '\0';
 }
 
-void RidenStatusClass::_failSdLogging(SdLogError error)
+void ControlClass::_failSdLogging(SdLogError error)
 {
     portENTER_CRITICAL(&_graphMux);
     _sdLoggingEnabled = false;

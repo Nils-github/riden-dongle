@@ -4,7 +4,7 @@
 
 #include <ElegantOTA.h>
 #include <WebSerial.h>
-#include <RidenStatus.h>
+#include <Control.h>
 #include <Logger.h>
 #include <NetworkUtils.h>
 #include <WifiManager.h>
@@ -132,9 +132,9 @@ bool RidenHttpServer::begin()
 
     WebSerial.begin(_server);
     ElegantOTA.begin(_server);
-    RidenStatus.begin(_server, _modbus, "/control");
+    Control.begin(_server, _modbus, "/control");
     bool savedNetworkControl;
-    if (RidenStatus.loadControlMode(savedNetworkControl)) {
+    if (Control.loadControlMode(savedNetworkControl)) {
         _modbus->requestNetworkControl(savedNetworkControl);
     }
 
@@ -306,7 +306,7 @@ void RidenHttpServer::loop(void)
     //_server->handleClient();
     WebSerial.loop();
     ElegantOTA.loop();
-    RidenStatus.loop();
+    Control.loop();
 }
 
 uint16_t RidenHttpServer::port()
@@ -411,7 +411,7 @@ void RidenHttpServer::handle_set_i(AsyncWebServerRequest *request)
         request->send(400, "text/plain", "Invalid current value");
         return;
     }
-    if (_modbus->is_connected() && RidenStatus.queueSetCurrent(v)) {
+    if (_modbus->is_connected() && Control.queueSetCurrent(v)) {
         request->send(202, "text/plain", "Command queued");
     } else {
         request->send(503, "text/plain", "Power supply unavailable or command queue full");
@@ -425,7 +425,7 @@ void RidenHttpServer::handle_set_v(AsyncWebServerRequest *request)
         request->send(400, "text/plain", "Invalid voltage value");
         return;
     }
-    if (_modbus->is_connected() && RidenStatus.queueSetVoltage(v)) {
+    if (_modbus->is_connected() && Control.queueSetVoltage(v)) {
         request->send(202, "text/plain", "Command queued");
     } else {
         request->send(503, "text/plain", "Power supply unavailable or command queue full");
@@ -439,7 +439,7 @@ void RidenHttpServer::handle_set_m0_ovp(AsyncWebServerRequest *request)
         request->send(400, "text/plain", "Invalid OVP value");
         return;
     }
-    if (_modbus->is_connected() && RidenStatus.queueSetM0Ovp(voltage)) {
+    if (_modbus->is_connected() && Control.queueSetM0Ovp(voltage)) {
         request->send(202, "text/plain", "OVP command queued");
     } else {
         request->send(503, "text/plain", "Power supply unavailable or command queue full");
@@ -453,7 +453,7 @@ void RidenHttpServer::handle_set_m0_ocp(AsyncWebServerRequest *request)
         request->send(400, "text/plain", "Invalid OCP value");
         return;
     }
-    if (_modbus->is_connected() && RidenStatus.queueSetM0Ocp(current)) {
+    if (_modbus->is_connected() && Control.queueSetM0Ocp(current)) {
         request->send(202, "text/plain", "OCP command queued");
     } else {
         request->send(503, "text/plain", "Power supply unavailable or command queue full");
@@ -462,7 +462,7 @@ void RidenHttpServer::handle_set_m0_ocp(AsyncWebServerRequest *request)
 
 void RidenHttpServer::handle_toggle_out(AsyncWebServerRequest *request)
 {
-    if (_modbus->is_connected() && RidenStatus.queueToggleOutput()) {
+    if (_modbus->is_connected() && Control.queueToggleOutput()) {
         request->send(202, "text/plain", "Command queued");
     } else {
         request->send(503, "text/plain", "Power supply unavailable or command queue full");
@@ -476,7 +476,7 @@ void RidenHttpServer::handle_preset_load_post(AsyncWebServerRequest *request)
         request->send(400, "text/plain", "Invalid preset index");
         return;
     }
-    if (_modbus->is_connected() && RidenStatus.queueLoadPreset(index)) {
+    if (_modbus->is_connected() && Control.queueLoadPreset(index)) {
         request->send(202, "text/plain", "Preset load queued");
     } else {
         request->send(503, "text/plain", "Power supply unavailable or command queue full");
@@ -490,7 +490,7 @@ void RidenHttpServer::handle_preset_store_post(AsyncWebServerRequest *request)
         request->send(400, "text/plain", "Invalid preset index");
         return;
     }
-    if (_modbus->is_connected() && RidenStatus.queueStorePreset(index)) {
+    if (_modbus->is_connected() && Control.queueStorePreset(index)) {
         request->send(202, "text/plain", "Preset store queued");
     } else {
         request->send(503, "text/plain", "Power supply unavailable or command queue full");
@@ -516,13 +516,13 @@ void RidenHttpServer::handle_control_mode_post(AsyncWebServerRequest *request)
     }
 
     const bool networkControl = mode == "NC";
-    if (!RidenStatus.saveControlMode(networkControl)) {
+    if (!Control.saveControlMode(networkControl)) {
         request->send(503, "text/plain", "Unable to save control mode to MicroSD card.");
         return;
     }
 
     _modbus->requestNetworkControl(networkControl);
-    if (mode == "NC" && !RidenStatus.queueRefreshPresets()) {
+    if (mode == "NC" && !Control.queueRefreshPresets()) {
         request->send(503, "text/plain", "Command queue full");
         return;
     }
@@ -585,7 +585,7 @@ void RidenHttpServer::send_power_supply_info(AsyncResponseStream *response)
     send_info_row(response, "Model", type);
     send_info_row(response, "Firmware", get_firmware_version());
     send_info_row(response, "Serial Number", get_serial_number());
-    if (RidenStatus.getAllValues(all_values)) {
+    if (Control.getAllValues(all_values)) {
         send_power_supply_settings(response, all_values);
     }
     response->print("                </tbody>");
